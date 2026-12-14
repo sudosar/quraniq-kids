@@ -5,16 +5,33 @@
  * Warm teal + golden amber palette, large touch targets for toddlers
  */
 
+import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useLocation } from 'wouter';
+import { Map as MapIcon, Play } from 'lucide-react';
 import { useProgress } from '@/contexts/ProgressContext';
 import { MASCOT } from '@/lib/assets';
+import { getNextActivity } from '@/lib/curriculum';
+import HilalSays from '@/components/HilalSays';
+import { HILAL_LINES } from '@/lib/narrationLines';
 
 
 
 export default function Home() {
   const [, navigate] = useLocation();
-  const { stars, streakDays } = useProgress();
+  const { stars, streakDays, completedLessons, isLetterPassed, getDueLetters } = useProgress();
+
+  // A5: one big Play button that goes straight to the next thing — a due
+  // Review if one is waiting, otherwise the current unlocked letter.
+  const next = useMemo(
+    () => getNextActivity({ completedLessons, isLetterPassed, dueLetterIds: getDueLetters() }),
+    [completedLessons, isLetterPassed, getDueLetters],
+  );
+  // What the button shows besides ▶: the letter itself, or 🔁 for review.
+  const nextBadge =
+    next.kind === 'letter' ? next.letter.letter :
+    next.kind === 'review' ? '🔁' :
+    next.kind === 'skill' ? '📖' : '🌙';
 
   return (
     <div className="min-h-screen relative overflow-hidden flex flex-col items-center justify-center">
@@ -81,29 +98,48 @@ export default function Home() {
           </p>
         </motion.div>
 
-        {/* Start Button */}
+        {/* A5: Hilal greets the child (spoken once they've tapped anything) */}
+        <HilalSays text={HILAL_LINES.welcome} />
+
+        {/* A5: ONE big Play button → straight into the next activity */}
         <motion.button
-          onClick={() => navigate('/levels')}
-          className="mt-8 px-12 py-5 bg-gradient-to-r from-amber-400 to-amber-500 text-white text-2xl md:text-3xl font-bold rounded-full shadow-[0_8px_30px_rgba(245,166,35,0.5)] hover:shadow-[0_12px_40px_rgba(245,166,35,0.7)] active:scale-95 transition-all"
+          onClick={() => navigate(next.path)}
+          aria-label="Play"
+          className="mt-8 flex items-center gap-4 pl-8 pr-10 py-5 bg-gradient-to-r from-amber-400 to-amber-500 text-white text-3xl md:text-4xl font-bold rounded-full shadow-[0_8px_30px_rgba(245,166,35,0.5)] hover:shadow-[0_12px_40px_rgba(245,166,35,0.7)] active:scale-95 transition-all"
           style={{ fontFamily: 'var(--font-heading)' }}
           initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.8, type: 'spring' }}
+          animate={{ opacity: 1, y: 0, scale: [1, 1.04, 1] }}
+          transition={{ delay: 0.8, type: 'spring', scale: { duration: 1.8, repeat: Infinity, delay: 1.5 } }}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
         >
-          Let's Learn!
+          <span className="w-14 h-14 rounded-full bg-white/25 flex items-center justify-center">
+            <Play className="w-8 h-8 fill-white" />
+          </span>
+          <span>Play</span>
+          <span
+            className={`w-14 h-14 rounded-full bg-white flex items-center justify-center ${next.kind === 'letter' ? 'arabic-text text-4xl' : 'text-3xl'}`}
+            style={next.kind === 'letter' ? { color: next.letter.color, fontFamily: '"Amiri", "Noto Naskh Arabic", serif' } : undefined}
+            aria-hidden="true"
+          >
+            {nextBadge}
+          </span>
         </motion.button>
 
-        {/* Subtitle hint */}
-        <motion.p
-          className="text-white/70 text-sm mt-4"
+        {/* Secondary: the map, for choosing something else */}
+        <motion.button
+          onClick={() => navigate('/levels')}
+          aria-label="My Journey"
+          className="mt-3 flex items-center gap-3 px-7 py-3 bg-white/90 text-teal-700 text-xl font-bold rounded-full shadow-lg active:scale-95 transition-all"
+          style={{ fontFamily: 'var(--font-heading)' }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ delay: 1.2 }}
+          transition={{ delay: 1.1 }}
+          whileTap={{ scale: 0.95 }}
         >
-          Tap to start your Quran reading journey
-        </motion.p>
+          <MapIcon className="w-7 h-7" />
+          My Journey
+        </motion.button>
       </div>
 
       {/* Floating decorative elements */}

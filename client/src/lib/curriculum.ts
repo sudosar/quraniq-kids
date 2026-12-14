@@ -437,3 +437,72 @@ export const practiceWords = [
   { word: 'نُور', transliteration: 'noor', meaning: 'Light' },
   { word: 'سَلَام', transliteration: 'salaam', meaning: 'Peace' },
 ];
+
+/**
+ * A5: the ONE next thing to play, for Home's big Play button.
+ *
+ * Order: a due Review first (spaced repetition keeps learned letters
+ * alive), otherwise the current unlocked letter — the first not-yet-
+ * passed letter of the first unfinished lesson — or, in the reading
+ * stage, the next unfinished skill lesson. Mirrors the progression gate
+ * used by LevelMap / LessonPage / LetterPlay: a lesson is open only when
+ * its prerequisite lesson is complete AND all of that lesson's letters
+ * were passed; within a lesson, a letter is open once the previous one
+ * was passed. When everything is done and nothing is due, it falls back
+ * to the journey map so the child can replay anything.
+ */
+export type NextActivity =
+  | { kind: 'review'; path: string; dueCount: number }
+  | { kind: 'letter'; path: string; lessonId: number; letterIndex: number; letter: ArabicLetter }
+  | { kind: 'skill'; path: string; lessonId: number }
+  | { kind: 'journey'; path: string };
+
+export function getNextActivity(opts: {
+  completedLessons: number[];
+  isLetterPassed: (letterId: number) => boolean;
+  dueLetterIds: number[];
+}): NextActivity {
+  const { completedLessons, isLetterPassed, dueLetterIds } = opts;
+  if (dueLetterIds.length > 0) {
+    return { kind: 'review', path: '/review', dueCount: dueLetterIds.length };
+  }
+  const ordered = [...lessons].sort((a, b) => a.id - b.id);
+  for (const lesson of ordered) {
+    const prereqOpen =
+      !lesson.unlockAfter ||
+      (isLessonUnlocked(lesson.id, completedLessons) &&
+        getLettersForLesson(lesson.unlockAfter).every(l => isLetterPassed(l.id)));
+    if (!prereqOpen) break;
+    if (lesson.skillGame) {
+      if (!completedLessons.includes(lesson.id)) {
+        return { kind: 'skill', path: `/skill/${lesson.id}`, lessonId: lesson.id };
+      }
+      continue;
+    }
+    const letters = getLettersForLesson(lesson.id);
+    const idx = letters.findIndex(l => !isLetterPassed(l.id));
+    if (idx >= 0) {
+      return {
+        kind: 'letter',
+        path: `/play/${lesson.id}/${idx}`,
+        lessonId: lesson.id,
+        letterIndex: idx,
+        letter: letters[idx],
+      };
+    }
+    // Every letter passed but the lesson was never marked complete (e.g.
+    // progress from an older version): its follow-on lesson stays locked,
+    // so send the child to replay its last letter, which completes it.
+    if (!completedLessons.includes(lesson.id) && letters.length > 0) {
+      const last = letters.length - 1;
+      return {
+        kind: 'letter',
+        path: `/play/${lesson.id}/${last}`,
+        lessonId: lesson.id,
+        letterIndex: last,
+        letter: letters[last],
+      };
+    }
+  }
+  return { kind: 'journey', path: '/levels' };
+}

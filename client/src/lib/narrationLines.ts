@@ -32,10 +32,7 @@ export const HILAL_LINES = {
   // Short so the next letter's Arabic name fits in the 2.5 s transition.
   nextLetter: 'Next letter!',
   playAgain: "Let's play these games again with Hilal!",
-  nextGame: "Here comes the next game!",
-  letsPlay: "Let's play!",
   welcome: "Assalamu alaikum! Let's play with Hilal!",
-  journey: "Let's look at your journey!",
 
   // ---- Gentle nudges (never "wrong") ----
   nudgeTogether: "Let's try that one together.",

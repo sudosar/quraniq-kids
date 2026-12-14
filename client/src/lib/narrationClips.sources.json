@@ -54,11 +54,6 @@
   "speak": "Learn Ha, Kha, Dal, Dhal, Ra",
   "voice": "en-US-AnaNeural"
  },
- "en-40ea70e0fe": {
-  "rate": "-5%",
-  "speak": "Let's play!",
-  "voice": "en-US-AnaNeural"
- },
  "en-447f7d0137": {
   "rate": "-5%",
   "speak": "Let's play these games again with Hilal!",
@@ -149,11 +144,6 @@
   "speak": "Put each letter into the right basket!",
   "voice": "en-US-AnaNeural"
  },
- "en-c2efc87ded": {
-  "rate": "-5%",
-  "speak": "Let's look at your journey!",
-  "voice": "en-US-AnaNeural"
- },
  "en-c438cb6895": {
   "rate": "-5%",
   "speak": "You can put sounds together to build a whole word. Let us try!",
@@ -207,11 +197,6 @@
  "en-e6c1f66e87": {
   "rate": "-5%",
   "speak": "Look closely. You can do it!",
-  "voice": "en-US-AnaNeural"
- },
- "en-fa3afa51c0": {
-  "rate": "-5%",
-  "speak": "Here comes the next game!",
   "voice": "en-US-AnaNeural"
  },
  "en-fa45f2123f": {
