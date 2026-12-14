@@ -14,6 +14,7 @@ import { motion } from 'framer-motion';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useNarration } from '@/hooks/useNarration';
 import { MASCOT } from '@/lib/assets';
+import { narrationClipUrl } from '@/lib/narrationClips';
 
 
 interface InstructionBarProps {
@@ -24,7 +25,11 @@ interface InstructionBarProps {
 }
 
 export default function InstructionBar({ text, audioUrl }: InstructionBarProps) {
-  const { replay, muted, toggleMute } = useNarration(text, { audioUrl });
+  // A4: Hilal's generated voice clip for this line, when one exists;
+  // narrate() falls back to device TTS otherwise.
+  const { replay, muted, toggleMute } = useNarration(text, {
+    audioUrl: audioUrl ?? narrationClipUrl(text),
+  });
 
   return (
     <div className="flex items-center gap-3 px-4 py-2">

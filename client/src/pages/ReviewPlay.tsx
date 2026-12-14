@@ -15,6 +15,8 @@ import { arabicLetters } from '@/lib/curriculum';
 import { playCelebrationSound, shuffleArray } from '@/lib/gameEngine';
 import { useProgress } from '@/contexts/ProgressContext';
 import InstructionBar from '@/components/InstructionBar';
+import HilalSays from '@/components/HilalSays';
+import { HILAL_LINES } from '@/lib/narrationLines';
 import SoundMatchGame from './games/SoundMatchGame';
 import DragToMatchGame from './games/DragToMatchGame';
 import BubblePopGame from './games/BubblePopGame';
@@ -81,6 +83,7 @@ export default function ReviewPlay() {
   if (sessionLetterIds.length === 0) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-teal-50 via-white to-amber-50 p-6 text-center">
+        <HilalSays text={HILAL_LINES.reviewNothingDue} />
         <motion.img src={MASCOT} alt="Hilal" className="w-28 h-28 mb-5" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring' }} />
         <h1 className="text-3xl font-extrabold text-teal-700 mb-2" style={{ fontFamily: 'var(--font-heading)' }}>All caught up! 🌟</h1>
         <p className="text-gray-500 mb-8 max-w-xs">Your letters are fresh and strong. Come back later for your next review.</p>
@@ -99,6 +102,8 @@ export default function ReviewPlay() {
   if (done) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-amber-100 via-amber-50 to-teal-50 p-6 text-center">
+        {/* A4: the celebration is spoken, not just shown */}
+        <HilalSays text={HILAL_LINES.reviewComplete} />
         <motion.img src={MASCOT} alt="Hilal" className="w-32 h-32 mb-5" animate={{ rotate: [0, -10, 10, -10, 0] }} transition={{ duration: 1, repeat: 2 }} />
         <h1 className="text-4xl font-extrabold text-teal-700 mb-2" style={{ fontFamily: 'var(--font-heading)' }}>Review done! 🎉</h1>
         <p className="text-xl text-gray-600 mb-1">You practised {sessionLetterIds.length} letters</p>
@@ -165,7 +170,7 @@ export default function ReviewPlay() {
       </div>
 
       {/* Spoken instruction */}
-      <InstructionBar text="Let's keep your letters strong! Tap the right answer." />
+      <InstructionBar text={HILAL_LINES.reviewInstruction} />
 
       {/* Game area */}
       <div className="flex-1 relative" style={{ minHeight: '60vh' }}>

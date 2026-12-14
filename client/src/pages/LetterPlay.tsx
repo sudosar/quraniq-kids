@@ -31,6 +31,8 @@ import CombineLettersGame from './games/CombineLettersGame';
 import WordBuildingGame from './games/WordBuildingGame';
 import SentenceReadingGame from './games/SentenceReadingGame';
 import InstructionBar from '@/components/InstructionBar';
+import HilalSays from '@/components/HilalSays';
+import { HILAL_LINES, randomPraise } from '@/lib/narrationLines';
 import { MASCOT } from '@/lib/assets';
 
 
@@ -97,6 +99,9 @@ export default function LetterPlay() {
   // Exposure games (intro, word cards, tracing) report nothing, so a
   // letter played through only those records no mastery rep.
   const mistakesRef = useRef<number[]>([]);
+  // A4: one praise line per transition, picked when the game index changes
+  // (not on every render, so the spoken line doesn't flip mid-screen).
+  const transitionPraise = useMemo(() => randomPraise(), [gameIndex]); // eslint-disable-line react-hooks/exhaustive-deps
   // A1: tap-proof completion — ignore any repeat onComplete for the
   // same gameIndex (double-tap, timer + button racing, etc.).
   const completedRef = useRef<number>(-1);
@@ -280,6 +285,8 @@ export default function LetterPlay() {
             transition={{ duration: 1, repeat: 2 }}
           />
           
+          {/* A4: the celebration is spoken, not just shown */}
+          <HilalSays text={HILAL_LINES.lessonComplete} />
           <h1 className="text-4xl md:text-5xl font-extrabold text-teal-700 mb-4" style={{ fontFamily: 'var(--font-heading)' }}>
             Amazing! 🎉
           </h1>
@@ -363,6 +370,16 @@ export default function LetterPlay() {
               exit={{ opacity: 0, scale: 1.2 }}
               className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-amber-100 to-teal-50 z-10"
             >
+              {/* A4: Hilal speaks every transition */}
+              {practiceAgain ? (
+                <HilalSays text={HILAL_LINES.playAgain} />
+              ) : gameIndex < gameSequence.length - 1 ? (
+                <HilalSays text={transitionPraise} />
+              ) : letterIdx < lessonLetters.length - 1 ? (
+                <HilalSays text={HILAL_LINES.nextLetter} arabicAfter={lessonLetters[letterIdx + 1]?.letter} />
+              ) : (
+                <HilalSays text={HILAL_LINES.praiseYouDidIt} />
+              )}
               <motion.div
                 animate={{ scale: [1, 1.2, 1] }}
                 transition={{ duration: 0.6, repeat: 2 }}

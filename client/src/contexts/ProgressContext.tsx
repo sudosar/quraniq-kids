@@ -14,6 +14,7 @@ import {
 import { getLettersForLesson } from '@/lib/curriculum';
 import { DailyProgress, DAILY_GOAL_MOONS, addDailyMoons, currentDaily, isGoalMet } from '@/lib/garden';
 import { narrate } from '@/lib/gameEngine';
+import { HILAL_LINES } from '@/lib/narrationLines';
 
 interface ProgressState {
   completedLessons: number[];
@@ -236,7 +237,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (state.goalDaysMet > prevGoalDays.current) {
       toast.success("Today's goal reached! 🌙 Mashallah!");
-      narrate({ text: 'Mashallah! You reached your goal for today!' });
+      narrate({ text: HILAL_LINES.dailyGoal });
     }
     prevGoalDays.current = state.goalDaysMet;
   }, [state.goalDaysMet]);

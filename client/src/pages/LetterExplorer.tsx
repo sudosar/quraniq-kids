@@ -15,19 +15,18 @@ import TracingCanvas from '@/components/TracingCanvas';
 import { useProgress } from '@/contexts/ProgressContext';
 import { isMastered } from '@/lib/mastery';
 import { getPlantStage } from '@/lib/garden';
+import { speakArabic } from '@/lib/gameEngine';
 
 export default function LetterExplorer() {
   const [, navigate] = useLocation();
   const { getLetterMastery, masteryStats } = useProgress();
   const [selectedLetter, setSelectedLetter] = useState<typeof arabicLetters[0] | null>(null);
 
+  // A4: use the shared Arabic path — the generated Hamed clip for the
+  // letter, device TTS only as fallback, and a new tap replaces (never
+  // queues behind) the previous sound.
   const speakLetter = (letter: string) => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(letter);
-      utterance.lang = 'ar';
-      utterance.rate = 0.5;
-      speechSynthesis.speak(utterance);
-    }
+    speakArabic(letter, 0.8);
   };
 
   return (
