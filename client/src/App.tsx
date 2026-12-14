@@ -5,6 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { BugNub } from "./components/BugNub";
+import ShakeToReport from "./components/ShakeToReport";
 import { ProgressProvider } from "./contexts/ProgressContext";
 import Home from "./pages/Home";
 import LevelMap from "./pages/LevelMap";
@@ -39,8 +40,10 @@ function App() {
             <Toaster />
             <Router />
             {/* A6: no floating 🐛 any more — BugNub is only the modal host,
-                opened from the grown-ups' corner (ParentGate on Home). */}
+                opened from the grown-ups' corner (ParentGate on Home) or
+                by a shake on any screen (ShakeToReport). */}
             <BugNub />
+            <ShakeToReport />
           </TooltipProvider>
         </ProgressProvider>
       </ThemeProvider>
