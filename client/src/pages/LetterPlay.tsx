@@ -97,32 +97,56 @@ export default function LetterPlay() {
   // Exposure games (intro, word cards, tracing) report nothing, so a
   // letter played through only those records no mastery rep.
   const mistakesRef = useRef<number[]>([]);
+  // A1: tap-proof completion — ignore any repeat onComplete for the
+  // same gameIndex (double-tap, timer + button racing, etc.).
+  const completedRef = useRef<number>(-1);
+  // A1: navigation timeouts are tracked so they can be cancelled on
+  // unmount or when the child taps ✕ and leaves the lesson.
+  const navTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const scheduleNavTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      navTimeoutsRef.current = navTimeoutsRef.current.filter(t => t !== id);
+      fn();
+    }, ms);
+    navTimeoutsRef.current.push(id);
+    return id;
+  }, []);
+  const clearNavTimeouts = useCallback(() => {
+    navTimeoutsRef.current.forEach(t => clearTimeout(t));
+    navTimeoutsRef.current = [];
+  }, []);
+
   useEffect(() => {
     mistakesRef.current = [];
     setPracticeAgain(false);
+    completedRef.current = -1;
   }, [currentLetter.id]);
 
+  // A1: clear pending navigation timeouts when the screen unmounts.
+  useEffect(() => {
+    return () => clearNavTimeouts();
+  }, [clearNavTimeouts]);
+
   const handleGameComplete = useCallback((starsEarned: number = 1, mistakes?: number) => {
+    // A1: first completion for this gameIndex wins; repeats are ignored
+    // so a double-tap cannot skip the next game or double-record mastery.
+    if (completedRef.current === gameIndex) return;
+    completedRef.current = gameIndex;
     if (typeof mistakes === 'number') {
       mistakesRef.current.push(mistakes);
     }
     setTotalStars(prev => prev + starsEarned);
     addStars(starsEarned);
-    
+
     if (gameIndex < gameSequence.length - 1) {
       setShowTransition(true);
-      setTimeout(() => {
+      scheduleNavTimeout(() => {
         setShowTransition(false);
         setGameIndex(prev => prev + 1);
       }, 2000);
     } else {
       // All games for this letter complete
       completeActivity(lessonId, `letter-${currentLetter.id}`);
-      // Record ONE mastery rep summarised from the assessed games'
-      // actual mistakes — finishing alone used to count as a correct
-      // rep even when the child tapped randomly until games completed.
-      // Exposure-only runs just introduce the letter so Review can
-      // assess it honestly later.
       const result = summariseLetterPerformance(mistakesRef.current);
       mistakesRef.current = [];
       if (result === null) {
@@ -131,24 +155,19 @@ export default function LetterPlay() {
         recordLetterResult(currentLetter.id, result);
       }
 
-      // PROGRESSION GATE: only a clean assessed pass advances the
-      // child. A weak or exposure-only run does not unlock the next
-      // letter or complete the lesson — the child returns to the
-      // lesson grid, where this letter is current and replayable,
-      // and Review can also strengthen it.
       if (result !== true) {
         setPracticeAgain(true);
         setShowTransition(true);
-        setTimeout(() => {
+        scheduleNavTimeout(() => {
           navigate(`/lesson/${lessonId}`);
         }, 3000);
         return;
       }
-      
+
       if (letterIdx < lessonLetters.length - 1) {
         setShowTransition(true);
         playCelebrationSound();
-        setTimeout(() => {
+        scheduleNavTimeout(() => {
           navigate(`/play/${lessonId}/${letterIdx + 1}`);
           setGameIndex(0);
           setShowTransition(false);
@@ -159,10 +178,13 @@ export default function LetterPlay() {
         setShowLessonComplete(true);
       }
     }
-  }, [gameIndex, gameSequence.length, letterIdx, lessonLetters.length, lessonId, currentLetter.id, addStars, completeActivity, completeLesson, recordLetterResult, introduceLetter, navigate]);
+  }, [gameIndex, gameSequence.length, letterIdx, lessonLetters.length, lessonId, currentLetter.id, addStars, completeActivity, completeLesson, recordLetterResult, introduceLetter, navigate, scheduleNavTimeout]);
 
   const handleSkip = useCallback(() => {
+    // A1: ignore repeated skips for the same gameIndex.
+    if (completedRef.current === gameIndex) return;
     if (gameIndex < gameSequence.length - 1) {
+      completedRef.current = gameIndex;
       setGameIndex(prev => prev + 1);
     } else {
       handleGameComplete(0);
@@ -288,7 +310,7 @@ export default function LetterPlay() {
       {/* Top bar with progress */}
       <div className="flex items-center justify-between px-4 py-3 bg-white/80 backdrop-blur-sm border-b border-amber-100 z-20">
         <button
-          onClick={() => navigate(`/lesson/${lessonId}`)}
+          onClick={() => { clearNavTimeouts(); navigate(`/lesson/${lessonId}`); }}
           className="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
         >
           <span className="text-xl">✕</span>

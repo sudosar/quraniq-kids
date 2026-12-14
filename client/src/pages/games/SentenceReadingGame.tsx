@@ -379,6 +379,10 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
   const [isPlaying, setIsPlaying] = useState(false);
   const [showMeaning, setShowMeaning] = useState(false);
   const playTimeoutRef = useRef<NodeJS.Timeout[]>([]);
+  // A1: Continue/Skip fire once even on a double-tap.
+  const completedRef = useRef(false);
+  const [hasContinued, setHasContinued] = useState(false);
+  const [hasSkipped, setHasSkipped] = useState(false);
 
   // Get phrases for this letter
   const phrases = useMemo(() => {
@@ -502,8 +506,14 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
           </p>
           <motion.button
             whileTap={{ scale: 0.95 }}
-            onClick={() => onComplete(moons, mistakes)}
-            className="px-8 py-3 rounded-full text-white font-bold text-lg shadow-lg"
+            onClick={() => {
+              if (completedRef.current) return;
+              completedRef.current = true;
+              setHasContinued(true);
+              onComplete(moons, mistakes);
+            }}
+            disabled={hasContinued}
+            className="px-8 py-3 rounded-full text-white font-bold text-lg shadow-lg disabled:opacity-60"
             style={{ backgroundColor: letter.color }}
           >
             Continue →
@@ -699,8 +709,14 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
 
       {/* Skip */}
       <button
-        onClick={onSkip}
-        className="mt-4 text-sm text-gray-400 hover:text-gray-600 transition-colors"
+        onClick={() => {
+          if (completedRef.current) return;
+          completedRef.current = true;
+          setHasSkipped(true);
+          onSkip();
+        }}
+        disabled={hasSkipped}
+        className="mt-4 text-sm text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-50"
       >
         Skip →
       </button>
