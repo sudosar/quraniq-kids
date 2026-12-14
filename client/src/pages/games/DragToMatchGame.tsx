@@ -176,26 +176,36 @@ export default function DragToMatchGame({ letter, distractorLetters, onComplete 
       };
       
       const distractors: PictureTarget[] = [];
-      
+      // A3: never show the same picture twice in one round — dedupe by
+      // emoji and meaning against the correct card and each other.
+      const usedEmoji = new Set<string>([correct.emoji]);
+      const usedMeaning = new Set<string>([correct.meaning.toLowerCase()]);
+      const tryAdd = (card: { word: string; meaning: string; emoji: string }, letterId: number): boolean => {
+        if (usedEmoji.has(card.emoji) || usedMeaning.has(card.meaning.toLowerCase())) return false;
+        usedEmoji.add(card.emoji);
+        usedMeaning.add(card.meaning.toLowerCase());
+        distractors.push({
+          word: card.word,
+          meaning: card.meaning,
+          emoji: card.emoji,
+          letterId,
+          isCorrect: false,
+        });
+        return true;
+      };
+
       // Get distractor pictures from OTHER letters' beginning words
       if (distractorLetters.length > 0) {
         const shuffled = shuffleArray(distractorLetters);
         for (const dl of shuffled) {
           if (distractors.length >= 2) break;
-          const dlWords = getBeginningWords(dl);
-          if (dlWords.length > 0) {
-            const dCard = dlWords[Math.floor(Math.random() * dlWords.length)];
-            distractors.push({
-              word: dCard.word,
-              meaning: dCard.meaning,
-              emoji: dCard.emoji,
-              letterId: dl.id,
-              isCorrect: false,
-            });
+          const dlWords = shuffleArray(getBeginningWords(dl));
+          for (const dCard of dlWords) {
+            if (tryAdd(dCard, dl.id)) break;
           }
         }
       }
-      
+
       // If still not enough, use OTHER letters
       if (distractors.length < 2) {
         const otherLetters = shuffleArray(
@@ -203,18 +213,9 @@ export default function DragToMatchGame({ letter, distractorLetters, onComplete 
         );
         for (const ol of otherLetters) {
           if (distractors.length >= 2) break;
-          const olWords = getBeginningWords(ol);
-          if (olWords.length > 0) {
-            const card = olWords[Math.floor(Math.random() * olWords.length)];
-            if (!distractors.find(d => d.emoji === card.emoji) && card.emoji !== correct.emoji) {
-              distractors.push({
-                word: card.word,
-                meaning: card.meaning,
-                emoji: card.emoji,
-                letterId: ol.id,
-                isCorrect: false,
-              });
-            }
+          const olWords = shuffleArray(getBeginningWords(ol));
+          for (const card of olWords) {
+            if (tryAdd(card, ol.id)) break;
           }
         }
       }
@@ -362,32 +363,23 @@ export default function DragToMatchGame({ letter, distractorLetters, onComplete 
               transition={{ delay: idx * 0.15, type: 'spring' }}
               onClick={() => handleTargetTap(target, idx)}
               className={`relative flex flex-col items-center justify-center p-3 rounded-3xl border-4 transition-colors min-h-[160px] ${
-                matched && target.isCorrect ? 'bg-green-50 border-green-400 shadow-xl' :
-                wrongTarget === idx ? 'bg-red-50 border-red-400 shadow-lg' :
+                matched && target.isCorrect ? 'bg-teal-50 border-teal-400 shadow-xl' :
+                wrongTarget === idx ? 'bg-amber-50 border-amber-300 shadow-lg' :
                 showHint && target.isCorrect ? 'bg-amber-50 border-amber-300 shadow-lg ring-4 ring-amber-200' :
                 isDragging ? 'bg-blue-50 border-blue-200 shadow-lg ring-2 ring-blue-100' :
                 'bg-white border-gray-200 shadow-md hover:shadow-lg hover:border-amber-200'
               }`}
             >
               <span className="text-4xl mb-1 pointer-events-none">{target.emoji}</span>
-              
-              {/* Arabic word with target letter highlighted in its positional form */}
+
+              {/* A3: neutral colours — every card highlights its own first
+                  letter in the same dark grey, so colour gives nothing away. */}
               <div className="pointer-events-none w-full">
-                {target.isCorrect ? (
-                  <HighlightedArabicWord 
-                    word={target.word} 
-                    targetLetter={letter.letter} 
-                    letterColor={letter.color} 
-                  />
-                ) : (
-                  <span 
-                    className="arabic-text block text-center" 
-                    dir="rtl"
-                    style={{ fontFamily: '"Amiri", "Noto Naskh Arabic", serif', fontSize: '1.8rem', color: '#1f2937' }}
-                  >
-                    {target.word}
-                  </span>
-                )}
+                <HighlightedArabicWord
+                  word={target.word}
+                  targetLetter={(arabicLetters.find(l => l.id === target.letterId) ?? letter).letter}
+                  letterColor="#374151"
+                />
               </div>
               
               <span className="text-xs font-medium text-gray-500 pointer-events-none text-center mt-0.5">{target.meaning}</span>

@@ -504,15 +504,9 @@ export default function BubblePopGame({ letter, distractorLetters, distractorCou
                 >
                   {bubble.displayLetter}
                 </span>
-                {/* Form label for target bubbles */}
-                {bubble.isTarget && bubble.formLabel && (
-                  <span
-                    className="text-[9px] font-bold relative z-10 mt-0.5 px-1.5 py-0.5 rounded-full bg-white/70"
-                    style={{ color: '#1a1a2e' }}
-                  >
-                    {bubble.formLabel}
-                  </span>
-                )}
+                {/* A3: no "Start/Middle/End" label on target bubbles — it only
+                    appeared on correct answers and gave them away. Bubble
+                    colours rotate by position, not by correctness. */}
               </div>
             </motion.div>
           );

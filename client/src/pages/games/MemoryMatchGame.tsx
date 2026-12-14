@@ -116,10 +116,22 @@ export default function MemoryMatchGame({ letter, distractorLetters, distractorC
     }
 
     const newCards: Card[] = [];
-    selectedLetters.forEach((l) => {
-      // Get a word card for this letter
+    // A3: never show the same picture (emoji or meaning) on two cards.
+    // Copies of the same letter get different word cards.
+    const usedEmoji = new Set<string>();
+    const usedMeaning = new Set<string>();
+    selectedLetters.forEach((l, idx) => {
+      // Get a word card for this letter, rotating so copies differ
       const words = getBeginningWords(l);
-      const wordCard = words[0];
+      const copyIdx = selectedLetters.slice(0, idx).filter(o => o.letter === l.letter).length;
+      const offset = words.length ? copyIdx % words.length : 0;
+      const rotated = [...words.slice(offset), ...words.slice(0, offset)];
+      const wordCard =
+        rotated.find(w => !usedEmoji.has(w.emoji) && !usedMeaning.has(w.meaning.toLowerCase())) ?? rotated[0];
+      if (wordCard) {
+        usedEmoji.add(wordCard.emoji);
+        usedMeaning.add(wordCard.meaning.toLowerCase());
+      }
 
       // Arabic card — shows the letter itself
       newCards.push({

@@ -250,7 +250,8 @@ export default function LetterSlotGame({ letter, distractorLetters, onComplete }
             key={`${round}-${idx}`}
             choice={choice}
             idx={idx}
-            color={choice.isCorrect ? letter.color : '#6B7280'}
+            // A3: one neutral colour for every choice — colour gives nothing away.
+            color="#4B5563"
             isWrong={wrongChoice === idx}
             isDisabled={completed}
             onDragEnd={(info) => handleChoiceDragEnd(idx, info)}
@@ -262,7 +263,7 @@ export default function LetterSlotGame({ letter, distractorLetters, onComplete }
       {/* Hint text */}
       {!completed && (
         <p className="text-center text-gray-400 text-xs mt-4">
-          Drag or tap <span className="arabic-text font-bold" style={{ color: letter.color }}>{letter.letter}</span> ({letter.name}) to fill the blank
+          Which letter is missing? Drag or tap it into the blank
         </p>
       )}
     </div>

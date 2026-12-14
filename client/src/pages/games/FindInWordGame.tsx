@@ -283,20 +283,33 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
     replayTimeoutRef.current.push(finishTimeout);
   }, [currentWord, isReplaying, found, graphemes]);
 
-  // Touch handling for mobile
+  // Touch handling for mobile.
+  // A3: separate EXPLORE from ANSWER. Touch-and-hold magnifies the letter
+  // and is never graded; only a quick tap (released within TAP_MAX_MS on the
+  // same letter) counts as an answer.
+  const TAP_MAX_MS = 350;
+  const touchStartRef = useRef<{ index: number; time: number } | null>(null);
+
   const handleTouchStart = useCallback((index: number) => {
     if (isReplaying) return;
+    touchStartRef.current = { index, time: Date.now() };
     setInteracting(true);
     setHoveredIndex(index);
   }, [isReplaying]);
 
   const handleTouchEnd = useCallback((grapheme: string, index: number) => {
     if (isReplaying) return;
-    handleLetterTap(grapheme, index);
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const isQuickTap = !!start && start.index === index && Date.now() - start.time < TAP_MAX_MS;
+    if (isQuickTap) {
+      handleLetterTap(grapheme, index);
+    }
+    // After exploring, keep the magnified letter visible a moment longer.
     setTimeout(() => {
       if (!found) setHoveredIndex(null);
       setInteracting(false);
-    }, 300);
+    }, isQuickTap ? 300 : 800);
   }, [handleLetterTap, found, isReplaying]);
 
   if (!currentWord) {
@@ -330,8 +343,8 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
         </p>
         <p className="text-sm text-gray-400">
           {isReplaying ? 'Watch each letter light up!' :
-           interacting ? 'Now tap the letter!' : 
-           'Touch each letter to see it bigger'}
+           interacting ? 'Now tap the letter!' :
+           'Hold a letter to see it bigger'}
         </p>
       </div>
 
@@ -687,7 +700,7 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
               transition={{ duration: 1.5, repeat: Infinity }}
             >
               <p className="text-sm text-amber-500 font-medium">
-                👆 Touch each letter to make it bigger, then tap {letter.name}!
+                👆 Hold a letter to make it bigger, then tap {letter.name}!
               </p>
             </motion.div>
           )}
