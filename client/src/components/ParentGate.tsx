@@ -1,11 +1,13 @@
 /**
  * ParentGate — the grown-ups' corner (A6).
  *
- * A small, faded 🔒 button in the bottom-left corner of Home (kept off
- * game screens so it never covers a play area). A quick tap does
- * nothing; it opens only after a PRESS-AND-HOLD of 2 seconds (a ring
- * fills while holding), which a toddler tapping around won't do by
- * accident. Inside are the controls a child should not reach:
+ * A solid 🔒 "Grown-ups" pill in the bottom-left corner of Home (kept off
+ * game screens so it never covers a play area). The gate is the
+ * PRESS-AND-HOLD of 2 seconds (a ring fills while holding), not
+ * invisibility: a grown-up must be able to find it, and a toddler
+ * tapping around won't hold for 2 s by accident. A quick tap shows a
+ * brief "Hold for grown-ups" hint and does nothing else. Inside are
+ * the controls a child should not reach:
  *   - Voice guide on/off (was a mute button on every InstructionBar),
  *   - Report a problem (was the floating 🐛 over the play area),
  *   - Reset progress (uses ProgressContext.resetProgress; asks first).
@@ -29,7 +31,10 @@ export default function ParentGate() {
   const [holding, setHolding] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [muted, setMuted] = useState<boolean>(() => isVoiceMuted());
+  const [showHint, setShowHint] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdStartedAt = useRef<number | null>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const handler = () => setMuted(isVoiceMuted());
@@ -40,21 +45,43 @@ export default function ParentGate() {
   const cancelHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
+    holdStartedAt.current = null;
     setHolding(false);
   }, []);
 
   const startHold = useCallback(() => {
     cancelHold();
+    setShowHint(false);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    holdStartedAt.current = Date.now();
     setHolding(true);
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null;
+      holdStartedAt.current = null;
       setHolding(false);
       setConfirmReset(false);
       setOpen(true);
     }, HOLD_MS);
   }, [cancelHold]);
 
-  useEffect(() => () => cancelHold(), [cancelHold]);
+  // A quick tap must not open the gate; show the hint instead.
+  const endHoldWithHint = useCallback(() => {
+    const started = holdStartedAt.current;
+    cancelHold();
+    if (started !== null && Date.now() - started < HOLD_MS) {
+      setShowHint(true);
+      if (hintTimer.current) clearTimeout(hintTimer.current);
+      hintTimer.current = setTimeout(() => setShowHint(false), 1800);
+    }
+  }, [cancelHold]);
+
+  useEffect(
+    () => () => {
+      cancelHold();
+      if (hintTimer.current) clearTimeout(hintTimer.current);
+    },
+    [cancelHold],
+  );
 
   const close = () => {
     setOpen(false);
@@ -82,30 +109,50 @@ export default function ParentGate() {
 
   return (
     <>
-      {/* The corner button: hold for 2 s to open */}
+      {/* The corner button: hold for 2 s to open. Solid and labelled so a
+          grown-up can find it; the 2 s hold, not faintness, is the gate. */}
       {!open && (
-        <button
-          aria-label="Grown-ups: press and hold for 2 seconds"
-          title="Grown-ups: press and hold"
-          onPointerDown={startHold}
-          onPointerUp={cancelHold}
-          onPointerLeave={cancelHold}
-          onPointerCancel={cancelHold}
-          onContextMenu={e => e.preventDefault()}
-          className="fixed bottom-3 left-3 z-[9000] w-9 h-9 rounded-full bg-white/60 border border-gray-200 flex items-center justify-center opacity-50 hover:opacity-80 transition-opacity"
-          style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
+        <div
+          className="fixed z-[9000]"
+          style={{
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
+            left: 'calc(env(safe-area-inset-left, 0px) + 12px)',
+          }}
         >
-          {/* Fill ring while holding */}
-          <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 36 36">
-            <circle
-              cx="18" cy="18" r="16" fill="none" stroke="#0D7377" strokeWidth="3"
-              strokeDasharray={100.5}
-              strokeDashoffset={holding ? 0 : 100.5}
-              style={{ transition: holding ? `stroke-dashoffset ${HOLD_MS}ms linear` : 'none' }}
-            />
-          </svg>
-          <Lock className="w-4 h-4 text-gray-500 pointer-events-none" />
-        </button>
+          {showHint && (
+            <div
+              role="status"
+              className="absolute bottom-full left-0 mb-2 whitespace-nowrap rounded-full bg-teal-900 px-3 py-1.5 text-xs font-bold text-white shadow-lg"
+            >
+              Hold for grown-ups
+            </div>
+          )}
+          <button
+            aria-label="Grown-ups: press and hold for 2 seconds"
+            title="Grown-ups: press and hold"
+            onPointerDown={startHold}
+            onPointerUp={endHoldWithHint}
+            onPointerLeave={cancelHold}
+            onPointerCancel={cancelHold}
+            onContextMenu={e => e.preventDefault()}
+            className="relative flex min-h-11 min-w-11 items-center gap-2 rounded-full border-2 border-teal-800 bg-white py-2.5 pl-3 pr-4 text-teal-900 shadow-[0_4px_16px_rgba(0,0,0,0.35)]"
+            style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
+          >
+            <span className="relative flex h-6 w-6 items-center justify-center">
+              {/* Fill ring while holding */}
+              <svg className="absolute -inset-1.5 h-9 w-9 -rotate-90 pointer-events-none" viewBox="0 0 44 44" aria-hidden="true">
+                <circle
+                  cx="22" cy="22" r="20" fill="none" stroke="#0D7377" strokeWidth="3.5"
+                  strokeDasharray={125.7}
+                  strokeDashoffset={holding ? 0 : 125.7}
+                  style={{ transition: holding ? `stroke-dashoffset ${HOLD_MS}ms linear` : 'none' }}
+                />
+              </svg>
+              <Lock className="h-5 w-5 text-teal-800 pointer-events-none" />
+            </span>
+            <span className="text-sm font-bold leading-none pointer-events-none">Grown-ups</span>
+          </button>
+        </div>
       )}
 
       {/* The grown-ups' panel */}
