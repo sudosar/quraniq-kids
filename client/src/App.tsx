@@ -38,6 +38,8 @@ function App() {
           <TooltipProvider>
             <Toaster />
             <Router />
+            {/* A6: no floating 🐛 any more — BugNub is only the modal host,
+                opened from the grown-ups' corner (ParentGate on Home). */}
             <BugNub />
           </TooltipProvider>
         </ProgressProvider>

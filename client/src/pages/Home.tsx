@@ -13,6 +13,7 @@ import { useProgress } from '@/contexts/ProgressContext';
 import { MASCOT } from '@/lib/assets';
 import { getNextActivity } from '@/lib/curriculum';
 import HilalSays from '@/components/HilalSays';
+import ParentGate from '@/components/ParentGate';
 import { HILAL_LINES } from '@/lib/narrationLines';
 
 
@@ -141,6 +142,10 @@ export default function Home() {
           My Journey
         </motion.button>
       </div>
+
+      {/* A6: grown-ups' corner (press and hold 2 s) — on Home only, so it
+          never sits over a game or the map's bottom navigation. */}
+      <ParentGate />
 
       {/* Floating decorative elements */}
       <motion.div

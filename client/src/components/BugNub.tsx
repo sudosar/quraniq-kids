@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import html2canvas from "html2canvas-pro";
 
 const REPO_OWNER = "sudosar";
@@ -12,6 +12,17 @@ interface BugNubState {
   submitted: boolean;
   issueUrl: string | null;
   error: string | null;
+}
+
+/**
+ * A6: the bug reporter no longer floats over every screen within a
+ * child's reach. It is opened from the grown-ups' corner (ParentGate),
+ * which dispatches this event; BugNub stays mounted as the modal host.
+ */
+export const OPEN_BUG_REPORT_EVENT = "quraniq-open-bug-report";
+
+export function openBugReport() {
+  window.dispatchEvent(new CustomEvent(OPEN_BUG_REPORT_EVENT));
 }
 
 const INITIAL_STATE: BugNubState = {
@@ -145,23 +156,18 @@ export function BugNub() {
 
   const close = () => setState(INITIAL_STATE);
 
+  // A6: opened from the parent corner instead of a floating button.
+  useEffect(() => {
+    const handler = () => {
+      if (!state.isOpen && !state.isCapturing) void captureScreenshot();
+    };
+    window.addEventListener(OPEN_BUG_REPORT_EVENT, handler);
+    return () => window.removeEventListener(OPEN_BUG_REPORT_EVENT, handler);
+  }, [captureScreenshot, state.isOpen, state.isCapturing]);
+
   return (
     <div id="bug-nub-container" className="fixed z-[9999]">
-      {/* Floating Bug Button */}
-      {!state.isOpen && (
-        <button
-          onClick={captureScreenshot}
-          disabled={state.isCapturing}
-          className="fixed bottom-24 right-3 w-11 h-11 rounded-full bg-red-500 hover:bg-red-600 active:scale-90 shadow-lg flex items-center justify-center transition-all duration-200 border-2 border-red-300"
-          title="Report a bug"
-        >
-          {state.isCapturing ? (
-            <span className="animate-spin text-white text-lg">⏳</span>
-          ) : (
-            <span className="text-white text-xl">🐛</span>
-          )}
-        </button>
-      )}
+      {/* A6: no floating bug button — open it from the grown-ups' corner. */}
 
       {/* Bug Report Modal */}
       {state.isOpen && (
