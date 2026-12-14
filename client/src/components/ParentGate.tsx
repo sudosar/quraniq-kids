@@ -10,15 +10,26 @@
  * the controls a child should not reach:
  *   - Voice guide on/off (was a mute button on every InstructionBar),
  *   - Report a problem (was the floating 🐛 over the play area),
+ *   - Enable shake to report (iOS asks motion permission from this tap),
  *   - Reset progress (uses ProgressContext.resetProgress; asks first).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, Volume2, VolumeX, Bug, RotateCcw, X } from 'lucide-react';
+import { Lock, Volume2, VolumeX, Bug, RotateCcw, Vibrate, X } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { toast } from 'sonner';
 import { useProgress } from '@/contexts/ProgressContext';
 import { isVoiceMuted, setVoiceMuted } from '@/lib/gameEngine';
+import {
+  SHAKE_REPORT_CHANGED_EVENT,
+  hasSessionMotionPermission,
+  isShakeReportEnabled,
+  isShakeSupported,
+  likelyHasMotionSensor,
+  needsMotionPermission,
+  requestMotionPermission,
+  setShakeReportEnabled,
+} from '@/lib/shakeReport';
 import { openBugReport } from './BugNub';
 
 const HOLD_MS = 2000;
@@ -31,6 +42,9 @@ export default function ParentGate() {
   const [holding, setHolding] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [muted, setMuted] = useState<boolean>(() => isVoiceMuted());
+  const [shakePref, setShakePref] = useState<boolean>(() => isShakeReportEnabled());
+  const [shakeSession, setShakeSession] = useState<boolean>(() => hasSessionMotionPermission());
+  const [shakeDenied, setShakeDenied] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdStartedAt = useRef<number | null>(null);
@@ -40,6 +54,16 @@ export default function ParentGate() {
     const handler = () => setMuted(isVoiceMuted());
     window.addEventListener(MUTE_EVENT, handler);
     return () => window.removeEventListener(MUTE_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      setShakePref(isShakeReportEnabled());
+      setShakeSession(hasSessionMotionPermission());
+    };
+    sync();
+    window.addEventListener(SHAKE_REPORT_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(SHAKE_REPORT_CHANGED_EVENT, sync);
   }, []);
 
   const cancelHold = useCallback(() => {
@@ -92,6 +116,37 @@ export default function ParentGate() {
     const next = !isVoiceMuted();
     setVoiceMuted(next);
     setMuted(next);
+  };
+
+  // Honest shake state: "on" only when this session truly has permission.
+  // On iOS a stored preference alone is not on — it needs a fresh grant.
+  const shakeSupported = isShakeSupported() && likelyHasMotionSensor();
+  const shakeOn = shakePref && shakeSession;
+  const shakeNeedsReEnable = shakePref && needsMotionPermission() && !shakeSession;
+
+  const toggleShake = async () => {
+    if (!shakeSupported) return;
+    if (shakeOn) {
+      setShakeDenied(false);
+      setShakeReportEnabled(false);
+      return;
+    }
+    // Turning on. This tap IS the user gesture iOS requires, so ask now
+    // (first thing, before anything else can steal the gesture).
+    if (needsMotionPermission() && !hasSessionMotionPermission()) {
+      const result = await requestMotionPermission();
+      if (result === 'granted') {
+        setShakeDenied(false);
+        setShakeReportEnabled(true);
+      } else {
+        // Denied or unsupported: stay off and say so, don't claim on.
+        setShakeDenied(result === 'denied');
+        setShakeReportEnabled(false);
+      }
+      return;
+    }
+    setShakeDenied(false);
+    setShakeReportEnabled(true);
   };
 
   const reportProblem = () => {
@@ -208,6 +263,49 @@ export default function ParentGate() {
                     <span className="block text-xs text-gray-500">Tell the developers what went wrong</span>
                   </span>
                 </button>
+
+                {/* Enable shake to report — this tap is the gesture iOS
+                    needs for DeviceMotionEvent.requestPermission(). */}
+                <div>
+                  <button
+                    onClick={toggleShake}
+                    disabled={!shakeSupported}
+                    aria-pressed={shakeOn}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-gray-200 hover:border-teal-300 text-left disabled:opacity-60 disabled:hover:border-gray-200"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Vibrate className={`w-5 h-5 ${shakeOn ? 'text-teal-600' : 'text-gray-400'}`} />
+                      <span>
+                        <span className="block font-semibold text-gray-800">Shake to report a problem</span>
+                        <span className="block text-xs text-gray-500">
+                          {!shakeSupported
+                            ? 'Only on phones and tablets with a motion sensor'
+                            : shakeDenied
+                              ? 'Permission not allowed — you can still report from here'
+                              : shakeNeedsReEnable
+                                ? 'Tap to turn it back on for this visit'
+                                : 'Shake on any screen; the report includes that screen'}
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 text-sm font-bold px-3 py-1 rounded-full ${
+                        shakeOn
+                          ? 'bg-teal-100 text-teal-700'
+                          : shakeNeedsReEnable
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-gray-100 text-gray-500'
+                      }`}
+                    >
+                      {!shakeSupported ? 'N/A' : shakeOn ? 'On' : shakeNeedsReEnable ? 'Enable' : 'Off'}
+                    </span>
+                  </button>
+                  {shakeDenied && (
+                    <p className="mt-2 px-1 text-xs text-red-600">
+                      Motion permission was not allowed, so shake stays off. Tap the toggle again to try again, or use Report a problem above.
+                    </p>
+                  )}
+                </div>
 
                 {/* Reset progress */}
                 {!confirmReset ? (

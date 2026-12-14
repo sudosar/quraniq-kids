@@ -16,8 +16,11 @@ interface BugNubState {
 
 /**
  * A6: the bug reporter no longer floats over every screen within a
- * child's reach. It is opened from the grown-ups' corner (ParentGate),
- * which dispatches this event; BugNub stays mounted as the modal host.
+ * child's reach. It is opened from the grown-ups' corner (ParentGate)
+ * or by a shake on any screen (ShakeToReport), both of which dispatch
+ * this event; BugNub stays mounted as the modal host. The modal is a
+ * plain overlay — closing it (✕ or backdrop tap) returns to the exact
+ * screen underneath, so a shake never loses game state.
  */
 export const OPEN_BUG_REPORT_EVENT = "quraniq-open-bug-report";
 
@@ -171,8 +174,11 @@ export function BugNub() {
 
       {/* Bug Report Modal */}
       {state.isOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[10000]">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in duration-200">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[10000]" onClick={close}>
+          <div
+            className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Header */}
             <div className="bg-red-500 text-white px-4 py-3 flex items-center justify-between">
               <h3 className="font-bold text-lg flex items-center gap-2">
