@@ -3,17 +3,18 @@
  *
  * Toddlers can't read, so every game screen shows Hilal with the
  * instruction text AND narrates it automatically (respecting the global
- * voice-guide mute). A speaker button replays it; a small mute toggle
- * lets a grown-up silence the voice for the whole app.
+ * voice-guide mute). A speaker button replays it. (A6: the mute toggle
+ * moved to the grown-ups' corner, ParentGate, so a child can't silence
+ * the guide for good by accident.)
  *
  * Rendering this once in the game shell (LetterPlay / SkillPlay) gives
  * every game spoken instructions from a single place.
  */
 
 import { motion } from 'framer-motion';
-import { Volume2, VolumeX } from 'lucide-react';
 import { useNarration } from '@/hooks/useNarration';
 import { MASCOT } from '@/lib/assets';
+import { narrationClipUrl } from '@/lib/narrationClips';
 
 
 interface InstructionBarProps {
@@ -24,7 +25,11 @@ interface InstructionBarProps {
 }
 
 export default function InstructionBar({ text, audioUrl }: InstructionBarProps) {
-  const { replay, muted, toggleMute } = useNarration(text, { audioUrl });
+  // A4: Hilal's generated voice clip for this line, when one exists;
+  // narrate() falls back to device TTS otherwise.
+  const { replay } = useNarration(text, {
+    audioUrl: audioUrl ?? narrationClipUrl(text),
+  });
 
   return (
     <div className="flex items-center gap-3 px-4 py-2">
@@ -52,20 +57,13 @@ export default function InstructionBar({ text, audioUrl }: InstructionBarProps) 
         </p>
       </motion.div>
 
-      {/* Replay + mute controls */}
+      {/* Replay control (A6: mute lives in the parent corner now) */}
       <button
         onClick={replay}
         aria-label="Play instruction"
         className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 hover:bg-amber-200 flex items-center justify-center transition-colors"
       >
         <span className="text-lg">🔊</span>
-      </button>
-      <button
-        onClick={toggleMute}
-        aria-label={muted ? 'Turn voice guide on' : 'Turn voice guide off'}
-        className="flex-shrink-0 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"
-      >
-        {muted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-teal-600" />}
       </button>
     </div>
   );

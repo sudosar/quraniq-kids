@@ -58,6 +58,10 @@ export default function TracingGame({ letter, onComplete }: Props) {
   const coveredRef = useRef<Set<number>>(new Set());
   const inkRef = useRef<Point[]>([]);
   const completedRef = useRef(false);
+  // A1: completion is sent exactly once — timer and button share this guard.
+  const completionSentRef = useRef(false);
+  const [completionSent, setCompletionSent] = useState(false);
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Measure canvas size responsively
   useEffect(() => {
@@ -206,14 +210,34 @@ export default function TracingGame({ letter, onComplete }: Props) {
     return covered.size;
   }, []);
 
+  // A1: single guarded completion path shared by the auto-finish
+  // timer and the Continue/Skip buttons.
+  const callComplete = useCallback((stars: number) => {
+    if (completionSentRef.current) return;
+    completionSentRef.current = true;
+    setCompletionSent(true);
+    if (finishTimerRef.current) {
+      clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = null;
+    }
+    onComplete(stars);
+  }, [onComplete]);
+
   const finish = useCallback(() => {
     if (completedRef.current) return;
     completedRef.current = true;
     setCompleted(true);
     playCorrectSound();
     speakArabic(letter.letter);
-    setTimeout(() => onComplete(3), 2000);
-  }, [letter, onComplete]);
+    finishTimerRef.current = setTimeout(() => callComplete(3), 2000);
+  }, [letter, callComplete]);
+
+  // A1: clear the pending finish timer when the game unmounts.
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    };
+  }, []);
 
   const startDrawing = useCallback(
     (e: React.MouseEvent | React.TouchEvent) => {
@@ -260,6 +284,12 @@ export default function TracingGame({ letter, onComplete }: Props) {
   }, []);
 
   const handleClear = useCallback(() => {
+    if (finishTimerRef.current) {
+      clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = null;
+    }
+    completionSentRef.current = false;
+    setCompletionSent(false);
     coveredRef.current = new Set();
     setCoveredCount(0);
     setCompleted(false);
@@ -370,8 +400,9 @@ export default function TracingGame({ letter, onComplete }: Props) {
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
-              onClick={() => onComplete(1)}
-              className="px-5 py-2.5 bg-amber-50 text-amber-600 rounded-full text-sm font-semibold border border-amber-200 hover:bg-amber-100 transition-colors"
+              onClick={() => callComplete(1)}
+              disabled={completionSent}
+              className="px-5 py-2.5 bg-amber-50 text-amber-600 rounded-full text-sm font-semibold border border-amber-200 hover:bg-amber-100 transition-colors disabled:opacity-50"
             >
               Skip →
             </motion.button>
@@ -382,8 +413,9 @@ export default function TracingGame({ letter, onComplete }: Props) {
             animate={{ scale: 1 }}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={() => onComplete(3)}
-            className="px-8 py-3 text-white rounded-full text-base font-bold shadow-lg"
+            onClick={() => callComplete(3)}
+            disabled={completionSent}
+            className="px-8 py-3 text-white rounded-full text-base font-bold shadow-lg disabled:opacity-50"
             style={{ backgroundColor: letter.color }}
           >
             Continue →

@@ -31,6 +31,8 @@ import CombineLettersGame from './games/CombineLettersGame';
 import WordBuildingGame from './games/WordBuildingGame';
 import SentenceReadingGame from './games/SentenceReadingGame';
 import InstructionBar from '@/components/InstructionBar';
+import HilalSays from '@/components/HilalSays';
+import { HILAL_LINES, randomPraise } from '@/lib/narrationLines';
 import { MASCOT } from '@/lib/assets';
 
 
@@ -97,32 +99,59 @@ export default function LetterPlay() {
   // Exposure games (intro, word cards, tracing) report nothing, so a
   // letter played through only those records no mastery rep.
   const mistakesRef = useRef<number[]>([]);
+  // A4: one praise line per transition, picked when the game index changes
+  // (not on every render, so the spoken line doesn't flip mid-screen).
+  const transitionPraise = useMemo(() => randomPraise(), [gameIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A1: tap-proof completion — ignore any repeat onComplete for the
+  // same gameIndex (double-tap, timer + button racing, etc.).
+  const completedRef = useRef<number>(-1);
+  // A1: navigation timeouts are tracked so they can be cancelled on
+  // unmount or when the child taps ✕ and leaves the lesson.
+  const navTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const scheduleNavTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      navTimeoutsRef.current = navTimeoutsRef.current.filter(t => t !== id);
+      fn();
+    }, ms);
+    navTimeoutsRef.current.push(id);
+    return id;
+  }, []);
+  const clearNavTimeouts = useCallback(() => {
+    navTimeoutsRef.current.forEach(t => clearTimeout(t));
+    navTimeoutsRef.current = [];
+  }, []);
+
   useEffect(() => {
     mistakesRef.current = [];
     setPracticeAgain(false);
+    completedRef.current = -1;
   }, [currentLetter.id]);
 
+  // A1: clear pending navigation timeouts when the screen unmounts.
+  useEffect(() => {
+    return () => clearNavTimeouts();
+  }, [clearNavTimeouts]);
+
   const handleGameComplete = useCallback((starsEarned: number = 1, mistakes?: number) => {
+    // A1: first completion for this gameIndex wins; repeats are ignored
+    // so a double-tap cannot skip the next game or double-record mastery.
+    if (completedRef.current === gameIndex) return;
+    completedRef.current = gameIndex;
     if (typeof mistakes === 'number') {
       mistakesRef.current.push(mistakes);
     }
     setTotalStars(prev => prev + starsEarned);
     addStars(starsEarned);
-    
+
     if (gameIndex < gameSequence.length - 1) {
       setShowTransition(true);
-      setTimeout(() => {
+      scheduleNavTimeout(() => {
         setShowTransition(false);
         setGameIndex(prev => prev + 1);
       }, 2000);
     } else {
       // All games for this letter complete
       completeActivity(lessonId, `letter-${currentLetter.id}`);
-      // Record ONE mastery rep summarised from the assessed games'
-      // actual mistakes — finishing alone used to count as a correct
-      // rep even when the child tapped randomly until games completed.
-      // Exposure-only runs just introduce the letter so Review can
-      // assess it honestly later.
       const result = summariseLetterPerformance(mistakesRef.current);
       mistakesRef.current = [];
       if (result === null) {
@@ -131,24 +160,19 @@ export default function LetterPlay() {
         recordLetterResult(currentLetter.id, result);
       }
 
-      // PROGRESSION GATE: only a clean assessed pass advances the
-      // child. A weak or exposure-only run does not unlock the next
-      // letter or complete the lesson — the child returns to the
-      // lesson grid, where this letter is current and replayable,
-      // and Review can also strengthen it.
       if (result !== true) {
         setPracticeAgain(true);
         setShowTransition(true);
-        setTimeout(() => {
+        scheduleNavTimeout(() => {
           navigate(`/lesson/${lessonId}`);
         }, 3000);
         return;
       }
-      
+
       if (letterIdx < lessonLetters.length - 1) {
         setShowTransition(true);
         playCelebrationSound();
-        setTimeout(() => {
+        scheduleNavTimeout(() => {
           navigate(`/play/${lessonId}/${letterIdx + 1}`);
           setGameIndex(0);
           setShowTransition(false);
@@ -159,10 +183,13 @@ export default function LetterPlay() {
         setShowLessonComplete(true);
       }
     }
-  }, [gameIndex, gameSequence.length, letterIdx, lessonLetters.length, lessonId, currentLetter.id, addStars, completeActivity, completeLesson, recordLetterResult, introduceLetter, navigate]);
+  }, [gameIndex, gameSequence.length, letterIdx, lessonLetters.length, lessonId, currentLetter.id, addStars, completeActivity, completeLesson, recordLetterResult, introduceLetter, navigate, scheduleNavTimeout]);
 
   const handleSkip = useCallback(() => {
+    // A1: ignore repeated skips for the same gameIndex.
+    if (completedRef.current === gameIndex) return;
     if (gameIndex < gameSequence.length - 1) {
+      completedRef.current = gameIndex;
       setGameIndex(prev => prev + 1);
     } else {
       handleGameComplete(0);
@@ -258,6 +285,8 @@ export default function LetterPlay() {
             transition={{ duration: 1, repeat: 2 }}
           />
           
+          {/* A4: the celebration is spoken, not just shown */}
+          <HilalSays text={HILAL_LINES.lessonComplete} />
           <h1 className="text-4xl md:text-5xl font-extrabold text-teal-700 mb-4" style={{ fontFamily: 'var(--font-heading)' }}>
             Amazing! 🎉
           </h1>
@@ -288,7 +317,7 @@ export default function LetterPlay() {
       {/* Top bar with progress */}
       <div className="flex items-center justify-between px-4 py-3 bg-white/80 backdrop-blur-sm border-b border-amber-100 z-20">
         <button
-          onClick={() => navigate(`/lesson/${lessonId}`)}
+          onClick={() => { clearNavTimeouts(); navigate(`/lesson/${lessonId}`); }}
           className="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
         >
           <span className="text-xl">✕</span>
@@ -341,6 +370,16 @@ export default function LetterPlay() {
               exit={{ opacity: 0, scale: 1.2 }}
               className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-amber-100 to-teal-50 z-10"
             >
+              {/* A4: Hilal speaks every transition */}
+              {practiceAgain ? (
+                <HilalSays text={HILAL_LINES.playAgain} />
+              ) : gameIndex < gameSequence.length - 1 ? (
+                <HilalSays text={transitionPraise} />
+              ) : letterIdx < lessonLetters.length - 1 ? (
+                <HilalSays text={HILAL_LINES.nextLetter} arabicAfter={lessonLetters[letterIdx + 1]?.letter} />
+              ) : (
+                <HilalSays text={HILAL_LINES.praiseYouDidIt} />
+              )}
               <motion.div
                 animate={{ scale: [1, 1.2, 1] }}
                 transition={{ duration: 0.6, repeat: 2 }}
@@ -349,13 +388,13 @@ export default function LetterPlay() {
                 🌙
               </motion.div>
               <h2 className="text-2xl font-bold text-teal-700" style={{ fontFamily: 'var(--font-heading)' }}>
-                {practiceAgain ? `Let's practise ${currentLetter.name} once more!` :
-                 gameIndex < gameSequence.length - 1 ? 'Great job!' : 
+                {practiceAgain ? `Let's play with ${currentLetter.name} again!` :
+                 gameIndex < gameSequence.length - 1 ? 'Great job!' :
                  letterIdx < lessonLetters.length - 1 ? `Next: ${lessonLetters[letterIdx + 1]?.name}!` : 'All done!'}
               </h2>
               {practiceAgain && (
                 <p className="text-gray-600 mt-2 text-center px-6">
-                  Play the games again — a clean run unlocks the next letter.
+                  Let's play the games again with Hilal!
                 </p>
               )}
             </motion.div>

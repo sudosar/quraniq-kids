@@ -211,8 +211,9 @@ export default function CatchGame({ letter, distractorLetters, distractorCount, 
               left: `${fl.x}%`,
               width: '5rem',
               height: '5rem',
-              backgroundColor: fl.isTarget ? `${letter.color}25` : '#f9fafb',
-              border: `3px solid ${fl.isTarget ? letter.color : '#d1d5db'}`,
+              // A3: every falling letter looks the same — only its shape differs.
+              backgroundColor: '#f9fafb',
+              border: '3px solid #d1d5db',
             }}
             initial={{ top: '-100px', rotate: -5 }}
             animate={{ 
@@ -231,7 +232,7 @@ export default function CatchGame({ letter, distractorLetters, distractorCount, 
             onClick={() => handleCatch(fl)}
             whileTap={{ scale: 0.75 }}
           >
-            <span className="text-4xl arabic-text font-bold" style={{ color: fl.isTarget ? letter.color : '#6b7280' }}>
+            <span className="text-4xl arabic-text font-bold" style={{ color: '#374151' }}>
               {fl.letter.letter}
             </span>
           </motion.button>

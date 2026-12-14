@@ -9,7 +9,7 @@
  * This game REQUIRES at least 1 distractor (minDistractors: 1 in gameEngine).
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArabicLetter } from '@/lib/curriculum';
 import { speakArabic, speakArabicIfAllowed, playCorrectSound, playWrongSound, shuffleArray } from '@/lib/gameEngine';
@@ -31,11 +31,15 @@ interface Round {
 
 export default function SoundMatchGame({ letter, distractorLetters, onComplete }: Props) {
   const [currentRound, setCurrentRound] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
-  const [score, setScore] = useState(0);
+  // A2: gentle retry — a wrong tap wobbles and glows the right answer,
+  // then the child tries the same round again. No auto-reveal advance.
+  const [correctIndex, setCorrectIndex] = useState<number | null>(null);
+  const [wrongIndex, setWrongIndex] = useState<number | null>(null);
+  const [showHintGlow, setShowHintGlow] = useState(false);
   const [showResult, setShowResult] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const mistakesRef = useRef(0);
+  const advancingRef = useRef(false);
 
   const TOTAL_ROUNDS = 3;
 
@@ -78,43 +82,37 @@ export default function SoundMatchGame({ letter, distractorLetters, onComplete }
   }, [currentRound, round, showResult]);
 
   const handleSelect = useCallback((optionIndex: number) => {
-    if (selected !== null || !round) return;
-    
+    if (!round || advancingRef.current || correctIndex !== null) return;
+
     const option = round.options[optionIndex];
     const correct = option.id === round.target.id;
-    
-    setSelected(optionIndex);
-    setIsCorrect(correct);
-    
-    if (correct) {
-      playCorrectSound();
-      setScore(prev => prev + 1);
-    } else {
-      playWrongSound();
-    }
 
-    setTimeout(() => {
-      if (currentRound < TOTAL_ROUNDS - 1) {
-        setCurrentRound(prev => prev + 1);
-        setSelected(null);
-        setIsCorrect(null);
-      } else {
-        setShowResult(true);
-        const finalScore = correct ? score + 1 : score;
-        if (finalScore >= 2) {
-          setTimeout(() => onComplete(finalScore >= 3 ? 2 : 1, TOTAL_ROUNDS - finalScore), 1500);
+    if (correct) {
+      advancingRef.current = true;
+      setCorrectIndex(optionIndex);
+      setWrongIndex(null);
+      playCorrectSound();
+      setTimeout(() => {
+        if (currentRound < TOTAL_ROUNDS - 1) {
+          setCurrentRound(prev => prev + 1);
+          setCorrectIndex(null);
+          setShowHintGlow(false);
+          advancingRef.current = false;
         } else {
-          setTimeout(() => {
-            setCurrentRound(0);
-            setSelected(null);
-            setIsCorrect(null);
-            setScore(0);
-            setShowResult(false);
-          }, 2000);
+          setShowResult(true);
+          const stars = mistakesRef.current === 0 ? 2 : 1;
+          setTimeout(() => onComplete(stars, mistakesRef.current), 1200);
         }
-      }
-    }, 1200);
-  }, [selected, round, currentRound, score, onComplete]);
+      }, 900);
+    } else {
+      // A2: gentle wobble + glow on the right answer, then retry same round.
+      mistakesRef.current += 1;
+      playWrongSound();
+      setWrongIndex(optionIndex);
+      setShowHintGlow(true);
+      setTimeout(() => setWrongIndex(null), 650);
+    }
+  }, [round, currentRound, correctIndex, onComplete]);
 
   if (!round) return null;
 
@@ -154,48 +152,45 @@ export default function SoundMatchGame({ letter, distractorLetters, onComplete }
       {/* Options grid - ONLY current + previously learned letters */}
       <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
         {round.options.map((option, i) => {
-          const isSelected = selected === i;
           const isCorrectOption = option.id === round.target.id;
-          const showFeedback = selected !== null;
-          
+          const isJustCorrect = correctIndex === i;
+          const isJustWrong = wrongIndex === i;
+          const glowCorrect = showHintGlow && isCorrectOption && correctIndex === null;
+
           let bgClass = 'bg-white border-2 border-gray-100 hover:border-amber-300';
-          if (showFeedback && isCorrectOption) bgClass = 'bg-green-50 border-2 border-green-400';
-          else if (showFeedback && isSelected && !isCorrect) bgClass = 'bg-red-50 border-2 border-red-300';
+          if (isJustCorrect) bgClass = 'bg-teal-50 border-2 border-teal-400 shadow-[0_0_18px_rgba(13,115,119,0.35)]';
+          else if (glowCorrect) bgClass = 'bg-amber-50 border-2 border-amber-300 shadow-[0_0_16px_rgba(245,166,35,0.45)]';
 
           return (
             <motion.button
               key={`${currentRound}-${option.id}`}
               initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ 
-                opacity: 1, 
+              animate={{
+                opacity: 1,
                 scale: 1,
-                x: isSelected && !isCorrect ? [0, -8, 8, -8, 8, 0] : 0,
+                rotate: isJustWrong ? [0, -2, 2, -1, 0] : 0,
               }}
-              transition={{ delay: i * 0.1 }}
+              transition={{ delay: i * 0.1, rotate: { duration: 0.45 } }}
               onClick={() => handleSelect(i)}
               className={`p-6 rounded-2xl shadow-md transition-all relative ${bgClass}`}
-              whileTap={selected === null ? { scale: 0.95 } : {}}
-              disabled={selected !== null}
+              whileTap={{ scale: 0.95 }}
+              disabled={correctIndex !== null}
             >
               <span className="text-4xl arabic-text block" style={{ color: option.color }}>
                 {option.letter}
               </span>
               <span className="text-sm text-gray-500 mt-1 block">{option.name}</span>
-              
-              {showFeedback && isSelected && (
-                <span className="text-lg mt-1 block">
-                  {isCorrect ? '✅' : '❌'}
-                </span>
+
+              {isJustCorrect && (
+                <span className="text-lg mt-1 block">⭐</span>
               )}
             </motion.button>
           );
         })}
       </div>
-
-      {/* Score */}
-      <p className="text-sm text-gray-400 mt-4">
-        Score: {score}/{TOTAL_ROUNDS}
-      </p>
+      {showHintGlow && correctIndex === null && (
+        <p className="text-sm text-amber-600 mt-4 font-medium">Try the glowing one!</p>
+      )}
 
       {/* Result overlay */}
       <AnimatePresence>
@@ -210,11 +205,11 @@ export default function SoundMatchGame({ letter, distractorLetters, onComplete }
               animate={{ scale: 1 }}
               className="text-center"
             >
-              <span className="text-5xl block mb-3">{score >= 2 ? '🎉' : '💪'}</span>
-              <p className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: score >= 2 ? '#0D7377' : '#666' }}>
-                {score >= 2 ? 'Great ears!' : "Let's try again!"}
+              <span className="text-5xl block mb-3">🎉</span>
+              <p className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: '#0D7377' }}>
+                Great ears!
               </p>
-              <p className="text-gray-500 mt-1">{score}/{TOTAL_ROUNDS} correct</p>
+              <p className="text-gray-500 mt-1">You listened so well!</p>
             </motion.div>
           </motion.div>
         )}

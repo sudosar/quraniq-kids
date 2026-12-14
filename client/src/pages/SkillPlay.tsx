@@ -16,6 +16,8 @@ import { arabicLetters, lessons, getLettersForLesson } from '@/lib/curriculum';
 import { READING_GAMES, playCelebrationSound, shuffleArray } from '@/lib/gameEngine';
 import { useProgress } from '@/contexts/ProgressContext';
 import InstructionBar from '@/components/InstructionBar';
+import HilalSays from '@/components/HilalSays';
+import { HILAL_LINES } from '@/lib/narrationLines';
 import HarakatGame from './games/HarakatGame';
 import CombineLettersGame from './games/CombineLettersGame';
 import WordBuildingGame from './games/WordBuildingGame';
@@ -104,6 +106,8 @@ export default function SkillPlay() {
             animate={{ rotate: [0, -10, 10, -10, 0] }}
             transition={{ duration: 1, repeat: 2 }}
           />
+          {/* A4: the celebration is spoken, not just shown */}
+          <HilalSays text={HILAL_LINES.skillComplete} />
           <h1 className="text-4xl md:text-5xl font-extrabold text-teal-700 mb-3" style={{ fontFamily: 'var(--font-heading)' }}>
             Mashallah! 🎉
           </h1>

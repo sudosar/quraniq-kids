@@ -127,6 +127,10 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
   const [isReplaying, setIsReplaying] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const replayTimeoutRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // A1: final completion fires once; Next/Finish cannot be double-tapped.
+  const completedRef = useRef(false);
+  const advanceLockRef = useRef(false);
+  const [isFinishing, setIsFinishing] = useState(false);
 
   const quranicWords = letter.quranicWords || [];
   const currentWord = quranicWords[wordIndex];
@@ -178,6 +182,7 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
 
   // Reset state when word changes
   useEffect(() => {
+    advanceLockRef.current = false;
     setFound(false);
     setHoveredIndex(null);
     setWrongIndex(null);
@@ -223,10 +228,21 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
 
   // Advance to next word (called from form guide or after replay)
   const advanceToNext = useCallback(() => {
-    setShowFormGuide(false);
     if (wordIndex < quranicWords.length - 1) {
+      // A1: a double-tap must not skip a word.
+      if (advanceLockRef.current) return;
+      advanceLockRef.current = true;
+      setShowFormGuide(false);
       setWordIndex(prev => prev + 1);
+      // The wordIndex effect below clears the lock; this timeout is a
+      // backstop if the word list does not change.
+      setTimeout(() => { advanceLockRef.current = false; }, 600);
     } else {
+      // A1: final Finish fires exactly once.
+      if (completedRef.current) return;
+      completedRef.current = true;
+      setIsFinishing(true);
+      setShowFormGuide(false);
       const stars = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
       onComplete(stars, mistakes);
     }
@@ -267,20 +283,33 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
     replayTimeoutRef.current.push(finishTimeout);
   }, [currentWord, isReplaying, found, graphemes]);
 
-  // Touch handling for mobile
+  // Touch handling for mobile.
+  // A3: separate EXPLORE from ANSWER. Touch-and-hold magnifies the letter
+  // and is never graded; only a quick tap (released within TAP_MAX_MS on the
+  // same letter) counts as an answer.
+  const TAP_MAX_MS = 350;
+  const touchStartRef = useRef<{ index: number; time: number } | null>(null);
+
   const handleTouchStart = useCallback((index: number) => {
     if (isReplaying) return;
+    touchStartRef.current = { index, time: Date.now() };
     setInteracting(true);
     setHoveredIndex(index);
   }, [isReplaying]);
 
   const handleTouchEnd = useCallback((grapheme: string, index: number) => {
     if (isReplaying) return;
-    handleLetterTap(grapheme, index);
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const isQuickTap = !!start && start.index === index && Date.now() - start.time < TAP_MAX_MS;
+    if (isQuickTap) {
+      handleLetterTap(grapheme, index);
+    }
+    // After exploring, keep the magnified letter visible a moment longer.
     setTimeout(() => {
       if (!found) setHoveredIndex(null);
       setInteracting(false);
-    }, 300);
+    }, isQuickTap ? 300 : 800);
   }, [handleLetterTap, found, isReplaying]);
 
   if (!currentWord) {
@@ -314,8 +343,8 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
         </p>
         <p className="text-sm text-gray-400">
           {isReplaying ? 'Watch each letter light up!' :
-           interacting ? 'Now tap the letter!' : 
-           'Touch each letter to see it bigger'}
+           interacting ? 'Now tap the letter!' :
+           'Hold a letter to see it bigger'}
         </p>
       </div>
 
@@ -600,7 +629,8 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={advanceToNext}
-                    className="flex items-center gap-1.5 px-5 py-2 text-white rounded-full text-sm font-semibold shadow-md"
+                    disabled={isFinishing}
+                    className="flex items-center gap-1.5 px-5 py-2 text-white rounded-full text-sm font-semibold shadow-md disabled:opacity-60"
                     style={{ fontFamily: 'var(--font-body)', backgroundColor: letter.color }}
                   >
                     {wordIndex < quranicWords.length - 1 ? 'Next Word →' : 'Finish! 🎉'}
@@ -670,7 +700,7 @@ export default function FindInWordGame({ letter, onComplete }: Props) {
               transition={{ duration: 1.5, repeat: Infinity }}
             >
               <p className="text-sm text-amber-500 font-medium">
-                👆 Touch each letter to make it bigger, then tap {letter.name}!
+                👆 Hold a letter to make it bigger, then tap {letter.name}!
               </p>
             </motion.div>
           )}

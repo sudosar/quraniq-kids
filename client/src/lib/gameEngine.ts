@@ -1,4 +1,6 @@
 import { clipUrlForText } from './audioClips';
+import { narrationClipUrl } from './narrationClips';
+import { NUDGE_LINES } from './narrationLines';
 
 /**
  * QuranIQ Kids - Game Engine
@@ -73,7 +75,7 @@ export interface GameConfig {
 // staged as their own lessons (see READING_GAMES + curriculum skill
 // lessons 6-9) instead of being crammed onto every letter.
 // ------------------------------------------------------------------
-const allGames: GameConfig[] = [
+export const allGames: GameConfig[] = [
   { type: 'letter-intro', title: 'Meet the Letter', description: 'Tap the big letter to hear how it sounds!', icon: '✨', difficulty: 1, requiresDistractors: false, minDistractors: 0 },
   { type: 'word-cards', title: 'Word Time', description: 'Look at words that start with this letter!', icon: '🖼️', difficulty: 1, requiresDistractors: false, minDistractors: 0 },
   { type: 'tracing', title: 'Trace It', description: 'Use your finger to trace the letter!', icon: '✏️', difficulty: 1, requiresDistractors: false, minDistractors: 0 },
@@ -256,6 +258,9 @@ export function setVoiceMuted(muted: boolean) {
 // One clip at a time; starting a new clip (or cancelling speech)
 // stops the previous one so sounds never pile up.
 let currentClip: HTMLAudioElement | null = null;
+// A4: whether the current clip is Hilal's English narration (so Arabic
+// can wait for it, the way it already waits for English device TTS).
+let currentClipIsNarration = false;
 
 /** Stop the currently playing audio clip, if any. */
 export function stopAudioClip() {
@@ -263,6 +268,17 @@ export function stopAudioClip() {
     currentClip.pause();
     currentClip = null;
   }
+  currentClipIsNarration = false;
+}
+
+/** True while an English narration clip is playing. */
+function isNarrationClipPlaying(): boolean {
+  return !!currentClip && currentClipIsNarration && !currentClip.paused && !currentClip.ended;
+}
+
+/** True while any clip (Arabic or English) is playing. */
+function isAnyClipPlaying(): boolean {
+  return !!currentClip && !currentClip.paused && !currentClip.ended;
 }
 
 /**
@@ -270,13 +286,18 @@ export function stopAudioClip() {
  * false when the clip could not be played at all (missing file,
  * blocked) so callers can fall back to synthetic speech.
  */
-export function playAudioClip(url: string, rate: number = 1): Promise<boolean> {
+export function playAudioClip(
+  url: string,
+  rate: number = 1,
+  opts?: { narration?: boolean },
+): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   stopAudioClip();
   return new Promise(resolve => {
     try {
       const audio = new Audio(url);
       currentClip = audio;
+      currentClipIsNarration = !!opts?.narration;
       audio.playbackRate = Math.min(1.25, Math.max(0.5, rate));
       audio.onended = () => resolve(true);
       audio.onerror = () => resolve(false);
@@ -300,7 +321,7 @@ export function cancelSpeech() {
 export function isEnglishSpeaking(): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
   const synth = window.speechSynthesis;
-  return synth.speaking;
+  return synth.speaking || isNarrationClipPlaying();
 }
 /**
  * Speak a short English instruction aloud (the "voice guide").
@@ -328,25 +349,51 @@ export function speakEnglish(text: string, rate: number = 0.95): boolean {
   return true;
 }
 /**
- * Narrate an instruction. Prefers a recorded audio clip when provided
- * (drop-in path for professional mascot voice-over); otherwise falls
- * back to synthetic English speech. Respects the global mute.
+ * Narrate an instruction in Hilal's voice. Prefers a recorded clip: an
+ * explicit `audioUrl`, else the generated narration clip for this exact
+ * text (lib/narrationClips.ts). Device TTS is only the fallback, used
+ * when no clip exists or it cannot play. Respects the global mute.
+ *
+ * A4: clips go through playAudioClip, so they are tracked in
+ * currentClip — cancelSpeech() stops them and a new clip replaces the
+ * old one instead of piling up.
  */
 export function narrate(opts: { text: string; audioUrl?: string; rate?: number }): void {
   if (isVoiceMuted()) return;
-  if (opts.audioUrl) {
-    try {
-      const audio = new Audio(opts.audioUrl);
-      audio.play().catch(() => {
-        // Autoplay blocked or file missing — fall back to TTS.
-        speakEnglish(opts.text, opts.rate);
-      });
-      return;
-    } catch {
-      /* fall through to TTS */
+  const url = opts.audioUrl ?? narrationClipUrl(opts.text);
+  if (url) {
+    if (!userHasInteracted) return; // autoplay policy: same rule as TTS
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
+    void playAudioClip(url, 1, { narration: true }).then(ok => {
+      // Missing file or blocked playback — fall back to device TTS.
+      if (!ok) speakEnglish(opts.text, opts.rate);
+    });
+    return;
   }
   speakEnglish(opts.text, opts.rate);
+}
+
+/**
+ * A gentle spoken nudge after a wrong tap ("Let's try that one
+ * together."). Sparing on purpose: at most once every 15 s, and only
+ * when nothing else is talking — it waits a moment so the game's own
+ * Arabic feedback (the tapped letter's sound) always goes first and is
+ * never cut off.
+ */
+let lastNudgeAt = 0;
+const NUDGE_MIN_GAP_MS = 15000;
+export function sayGentleNudge() {
+  if (typeof window === 'undefined') return;
+  const now = Date.now();
+  if (now - lastNudgeAt < NUDGE_MIN_GAP_MS) return;
+  lastNudgeAt = now;
+  setTimeout(() => {
+    const synthBusy = 'speechSynthesis' in window && window.speechSynthesis.speaking;
+    if (synthBusy || isAnyClipPlaying()) return;
+    narrate({ text: NUDGE_LINES[Math.floor(Math.random() * NUDGE_LINES.length)] });
+  }, 900);
 }
 /**
  * Speak Arabic text using the Web Speech API.
@@ -408,11 +455,13 @@ export function speakArabic(
 
   // If English narration (voice guide) is in progress, don't interrupt it.
   // Queue Arabic speech to fire after the English finishes (up to 3s).
-  if (synth && synth.speaking) {
+  // A4: this covers Hilal's narration clips as well as device TTS.
+  const englishBusy = () => (!!synth && synth.speaking) || isNarrationClipPlaying();
+  if (englishBusy()) {
     let waited = 0;
     const checkInterval = setInterval(() => {
       waited += 100;
-      if (!synth.speaking || waited >= 3000) {
+      if (!englishBusy() || waited >= 3000) {
         clearInterval(checkInterval);
         attempt();
       }
@@ -454,20 +503,25 @@ export function playCorrectSound() {
 }
 
 export function playWrongSound() {
+  // A2: gentle soft boop — a warm marimba-like sine note, never a buzz.
+  // A wrong tap should feel like "try again", not "you failed".
   try {
     const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.connect(gain);
     gain.connect(audioCtx.destination);
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(200, audioCtx.currentTime);
-    osc.frequency.setValueAtTime(150, audioCtx.currentTime + 0.15);
-    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(392, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(329.63, audioCtx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.28);
     osc.start(audioCtx.currentTime);
-    osc.stop(audioCtx.currentTime + 0.3);
+    osc.stop(audioCtx.currentTime + 0.28);
   } catch (e) { /* ignore audio errors */ }
+  // A4: Hilal occasionally says a gentle nudge (throttled, never over
+  // other audio) so a miss is met with encouragement, not silence.
+  sayGentleNudge();
 }
 
 export function playPopSound() {

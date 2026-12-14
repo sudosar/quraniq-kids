@@ -9,7 +9,7 @@
  * - Tap "Next" to continue after interacting
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArabicLetter } from '@/lib/curriculum';
 import { speakArabic, speakArabicIfAllowed, playCorrectSound } from '@/lib/gameEngine';
@@ -30,6 +30,9 @@ export default function LetterIntroGame({ letter, onComplete }: Props) {
   const [showRipple, setShowRipple] = useState(false);
   const [particles, setParticles] = useState<Array<{ id: number; x: number; y: number; color: string }>>([]);
   const [autoPlayFailed, setAutoPlayFailed] = useState(false);
+  // A1: completion fires once even on a double-tap.
+  const completedRef = useRef(false);
+  const [hasContinued, setHasContinued] = useState(false);
 
   // Auto-play sound after reveal — only works if user has previously interacted
   useEffect(() => {
@@ -65,6 +68,9 @@ export default function LetterIntroGame({ letter, onComplete }: Props) {
   }, [letter]);
 
   const handleContinue = () => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    setHasContinued(true);
     playCorrectSound();
     onComplete(1);
   };
@@ -199,7 +205,8 @@ export default function LetterIntroGame({ letter, onComplete }: Props) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: tapCount >= 1 ? 0 : 2 }}
           onClick={handleContinue}
-          className="mt-8 px-10 py-4 bg-gradient-to-r from-teal-500 to-teal-600 text-white text-xl font-bold rounded-full shadow-lg hover:shadow-xl transition-shadow"
+          disabled={hasContinued}
+          className="mt-8 px-10 py-4 bg-gradient-to-r from-teal-500 to-teal-600 text-white text-xl font-bold rounded-full shadow-lg hover:shadow-xl transition-shadow disabled:opacity-60"
           style={{ fontFamily: 'var(--font-heading)' }}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}

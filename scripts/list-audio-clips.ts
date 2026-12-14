@@ -19,9 +19,55 @@
  * DISPLAYED text, so no caller in the app has to change.
  *
  * Run: pnpm exec tsx scripts/list-audio-clips.ts > clips.json
+ *
+ * ENGLISH NARRATION (A4)
+ * With --english, emits Hilal's English lines instead: every game
+ * instruction, every lesson intro/description, and the fixed lines in
+ * client/src/lib/narrationLines.ts (praise, transitions, nudges,
+ * celebrations). Ids are a hash of the displayed text, so adding or
+ * removing a line never renames the other clips. Arabic phrases are
+ * respelled for the English voice via ENGLISH_SPEAK_OVERRIDES ("speak").
+ *
+ * Run: pnpm exec tsx scripts/list-audio-clips.ts --english > narration.json
  */
-import { arabicLetters, practiceWords } from '../client/src/lib/curriculum';
+import { createHash } from 'node:crypto';
+import { arabicLetters, practiceWords, lessons } from '../client/src/lib/curriculum';
 import { PRONUNCIATIONS } from '../client/src/lib/pronunciations';
+import { allGames, READING_GAMES } from '../client/src/lib/gameEngine';
+import { HILAL_LINES, ENGLISH_SPEAK_OVERRIDES } from '../client/src/lib/narrationLines';
+
+if (process.argv.includes('--english')) {
+  const lines = new Set<string>();
+  const add = (t: string | undefined) => {
+    const n = (t ?? '').trim().replace(/\s+/g, ' ');
+    if (n) lines.add(n);
+  };
+  for (const g of allGames) add(g.description);
+  for (const g of Object.values(READING_GAMES)) add(g.description);
+  for (const l of lessons) add(l.intro || l.description);
+  for (const t of Object.values(HILAL_LINES)) add(t);
+
+  const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const speakFor = (text: string): string => {
+    let out = text;
+    for (const [word, spoken] of Object.entries(ENGLISH_SPEAK_OVERRIDES)) {
+      out = out.replace(new RegExp(`(^|[^A-Za-z'])${escape(word)}(?![A-Za-z])`, 'g'), `$1${spoken}`);
+    }
+    return out;
+  };
+
+  const narration = [...lines].map((text) => {
+    const clip: { id: string; text: string; speak?: string } = {
+      id: 'en-' + createHash('sha1').update(text).digest('hex').slice(0, 10),
+      text,
+    };
+    const spoken = speakFor(text);
+    if (spoken !== text) clip.speak = spoken;
+    return clip;
+  });
+  console.log(JSON.stringify(narration, null, 1));
+  process.exit(0);
+}
 
 const FATHA = '\u064E';
 const KASRA = '\u0650';
