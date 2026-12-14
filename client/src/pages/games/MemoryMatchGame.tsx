@@ -18,7 +18,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { ArabicLetter, getBeginningWords } from '@/lib/curriculum';
-import { playPopSound, playWrongSound, playCorrectSound, speakArabic, shuffleArray } from '@/lib/gameEngine';
+import { playPopSound, playCorrectSound, speakArabic, shuffleArray } from '@/lib/gameEngine';
 
 interface Props {
   letter: ArabicLetter;
@@ -188,20 +188,17 @@ export default function MemoryMatchGame({ letter, distractorLetters, distractorC
           if (newMatched.length >= totalPairs) {
             setCompleted(true);
             setTimeout(() => {
-              const stars = moves <= totalPairs + 2 ? 2 : 1;
-              // Extra pair-flips beyond a perfect run count as mistakes
-              // (moves is the count before this final, matching, move).
-              const mistakes = Math.max(0, moves + 1 - totalPairs);
-              onComplete(stars, mistakes);
+              // A2/A3: flips are exploration, not mistakes — report 0.
+              onComplete(2, 0);
             }, 1500);
           }
         }, 600);
       } else {
+        // A2/A3: a non-match is just exploring — flip back gently, no buzz.
         setTimeout(() => {
-          playWrongSound();
           setFlippedCards([]);
           setIsChecking(false);
-        }, 1000);
+        }, 900);
       }
     }
   }, [cards, flippedCards, isChecking, matchedPairs, moves, onComplete]);
@@ -210,16 +207,15 @@ export default function MemoryMatchGame({ letter, distractorLetters, distractorC
 
   return (
     <div className="h-full flex flex-col items-center px-4 py-4">
-      {/* Header */}
-      <div className="flex items-center justify-between w-full max-w-sm mb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">🃏</span>
-          <span className="font-bold text-gray-700" style={{ fontFamily: 'var(--font-heading)' }}>
-            {matchedPairs.length}/{totalPairs} pairs
-          </span>
-        </div>
-        <div className="text-sm text-gray-400">
-          Moves: {moves}
+      {/* Header — gentle progress dots, no move count */}
+      <div className="flex items-center justify-center w-full max-w-sm mb-3">
+        <div className="flex items-center gap-1.5">
+          {Array.from({ length: totalPairs }).map((_, i) => (
+            <div
+              key={i}
+              className={`w-3 h-3 rounded-full transition-all ${i < matchedPairs.length ? 'bg-teal-500' : 'bg-gray-200'}`}
+            />
+          ))}
         </div>
       </div>
 
@@ -288,7 +284,7 @@ export default function MemoryMatchGame({ letter, distractorLetters, distractorC
                       animate={{ scale: 1 }}
                       className="absolute -top-1 -right-1 text-lg"
                     >
-                      ✅
+                      ⭐
                     </motion.span>
                   )}
                 </div>
@@ -315,7 +311,7 @@ export default function MemoryMatchGame({ letter, distractorLetters, distractorC
             <p className="text-2xl font-bold text-teal-600" style={{ fontFamily: 'var(--font-heading)' }}>
               Great Memory!
             </p>
-            <p className="text-gray-500 mt-1">Completed in {moves} moves</p>
+            <p className="text-gray-500 mt-1">You found them all!</p>
           </motion.div>
         </motion.div>
       )}

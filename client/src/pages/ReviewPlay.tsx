@@ -102,7 +102,7 @@ export default function ReviewPlay() {
         <motion.img src={MASCOT} alt="Hilal" className="w-32 h-32 mb-5" animate={{ rotate: [0, -10, 10, -10, 0] }} transition={{ duration: 1, repeat: 2 }} />
         <h1 className="text-4xl font-extrabold text-teal-700 mb-2" style={{ fontFamily: 'var(--font-heading)' }}>Review done! 🎉</h1>
         <p className="text-xl text-gray-600 mb-1">You practised {sessionLetterIds.length} letters</p>
-        <p className="text-gray-500 mb-2">{correctCount} strong · {sessionLetterIds.length - correctCount} to keep practising</p>
+        <p className="text-gray-500 mb-2">Mashallah! You kept your letters strong!</p>
         <div className="flex items-center justify-center gap-2 mb-2">
           <span className="text-2xl">🌙</span>
           <span className="text-2xl font-bold text-amber-600">+{starsEarned} moons</span>

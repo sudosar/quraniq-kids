@@ -376,6 +376,7 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
   const [score, setScore] = useState(0);
   const [mistakes, setMistakes] = useState(0);
   const [wrongTap, setWrongTap] = useState<number | null>(null);
+  const [showWordGlow, setShowWordGlow] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showMeaning, setShowMeaning] = useState(false);
   const playTimeoutRef = useRef<NodeJS.Timeout[]>([]);
@@ -442,6 +443,7 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
     setNextExpectedWord(0);
     setShowMeaning(false);
     setHighlightedWord(-1);
+    setShowWordGlow(false);
   }, []);
 
   const handleWordTap = useCallback((wordIndex: number) => {
@@ -450,6 +452,7 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
     if (wordIndex === nextExpectedWord) {
       // Correct!
       playCorrectSound();
+      setShowWordGlow(false);
       setHighlightedWord(wordIndex);
       speakArabic(currentPhrase.words[wordIndex], 0.65, {
         audioUrl: phraseWordAudioUrl(currentPhrase.ayah, currentPhrase.words[0], wordIndex) ?? undefined,
@@ -466,6 +469,7 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
             setNextExpectedWord(0);
             setHighlightedWord(-1);
             setShowMeaning(false);
+            setShowWordGlow(false);
           } else {
             // All done!
             setPhase('complete');
@@ -476,11 +480,12 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
         setNextExpectedWord(prev => prev + 1);
       }
     } else {
-      // Wrong word
+      // A2: gentle wobble + glow on the next word, retry same phrase.
       playWrongSound();
       setMistakes(prev => prev + 1);
       setWrongTap(wordIndex);
-      setTimeout(() => setWrongTap(null), 600);
+      setShowWordGlow(true);
+      setTimeout(() => setWrongTap(null), 650);
     }
   }, [phase, nextExpectedWord, currentPhrase, phraseIndex, totalPhrases]);
 
@@ -500,10 +505,8 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
             ))}
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-2">Quran Reader!</h2>
-          <p className="text-gray-600 mb-2">You read {score} Quranic phrase{score > 1 ? 's' : ''} correctly!</p>
-          <p className="text-sm text-gray-500 mb-6">
-            {mistakes === 0 ? 'Perfect — no mistakes!' : `${mistakes} mistake${mistakes > 1 ? 's' : ''} — keep practicing!`}
-          </p>
+          <p className="text-gray-600 mb-2">You read {score} Quranic phrase{score > 1 ? 's' : ''}!</p>
+          <p className="text-sm text-gray-500 mb-6">Mashallah! You read the words of the Quran!</p>
           <motion.button
             whileTap={{ scale: 0.95 }}
             onClick={() => {
@@ -586,10 +589,10 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
               textColor = letter.color;
               scale = isHighlighted ? 1.05 : 1;
             } else if (isWrong) {
-              bgColor = 'bg-red-50';
-              borderColor = '#ef4444';
-              textColor = '#ef4444';
-              scale = 0.95;
+              bgColor = 'bg-amber-50';
+              borderColor = '#F5A623';
+              textColor = letter.color;
+              scale = 1.02;
             } else if (isNext && phase === 'practice') {
               borderColor = letter.color + '60';
             }
@@ -597,8 +600,8 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
             return (
               <motion.button
                 key={i}
-                animate={{ scale }}
-                transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+                animate={{ scale, rotate: isWrong ? [0, -2, 2, -1, 0] : 0 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 20, rotate: { duration: 0.45 } }}
                 onClick={() => handleWordTap(i)}
                 disabled={phase === 'listen'}
                 className={`${bgColor} rounded-xl px-4 py-3 border-2 transition-all relative`}
@@ -606,6 +609,7 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
                   borderColor,
                   fontFamily: 'Amiri, serif',
                   cursor: phase === 'practice' ? 'pointer' : 'default',
+                  boxShadow: showWordGlow && isNext ? '0 0 16px rgba(245,166,35,0.45)' : isHighlighted ? `0 0 14px ${letter.color}40` : undefined,
                 }}
               >
                 <span
@@ -618,19 +622,13 @@ export default function SentenceReadingGame({ letter, onComplete, onSkip }: Sent
                   <motion.span
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center text-white text-xs"
+                    className="text-lg"
                   >
-                    ✓
+                    ⭐
                   </motion.span>
                 )}
-                {isWrong && (
-                  <motion.span
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white text-xs"
-                  >
-                    ✗
-                  </motion.span>
+                {isWrong && phase === 'practice' && (
+                  <span className="absolute -top-2 left-1/2 -translate-x-1/2 text-xs font-medium text-amber-600 whitespace-nowrap">Try the glowing one!</span>
                 )}
               </motion.button>
             );

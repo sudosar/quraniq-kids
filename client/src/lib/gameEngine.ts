@@ -454,19 +454,21 @@ export function playCorrectSound() {
 }
 
 export function playWrongSound() {
+  // A2: gentle soft boop — a warm marimba-like sine note, never a buzz.
+  // A wrong tap should feel like "try again", not "you failed".
   try {
     const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.connect(gain);
     gain.connect(audioCtx.destination);
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(200, audioCtx.currentTime);
-    osc.frequency.setValueAtTime(150, audioCtx.currentTime + 0.15);
-    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(392, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(329.63, audioCtx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.28);
     osc.start(audioCtx.currentTime);
-    osc.stop(audioCtx.currentTime + 0.3);
+    osc.stop(audioCtx.currentTime + 0.28);
   } catch (e) { /* ignore audio errors */ }
 }
 

@@ -19,7 +19,7 @@
  *   - Use the current letter + previously learned letters
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArabicLetter } from '@/lib/curriculum';
 import { speakArabic, speakArabicIfAllowed, playCorrectSound, playWrongSound, shuffleArray } from '@/lib/gameEngine';
@@ -68,9 +68,12 @@ export default function CombineLettersGame({ letter, distractorLetters, onComple
   const [phase, setPhase] = useState<GamePhase>('teaching');
   const [teachingStep, setTeachingStep] = useState(0);
   const [currentRound, setCurrentRound] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
-  const [score, setScore] = useState(0);
+  // A2: gentle retry — wrong tap wobbles, glows the right answer, retry same round.
+  const [correctIndex, setCorrectIndex] = useState<number | null>(null);
+  const [wrongIndex, setWrongIndex] = useState<number | null>(null);
+  const [showHintGlow, setShowHintGlow] = useState(false);
+  const mistakesRef = useRef(0);
+  const advancingRef = useRef(false);
   const [showResult, setShowResult] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showBlend, setShowBlend] = useState(false);
@@ -184,13 +187,13 @@ export default function CombineLettersGame({ letter, distractorLetters, onComple
 
   // Quiz auto-play
   useEffect(() => {
-    if (phase === 'quiz' && currentQuizRound && !showResult && selected === null) {
+    if (phase === 'quiz' && currentQuizRound && !showResult && correctIndex === null) {
       const timer = setTimeout(() => {
         speakArabicIfAllowed(currentQuizRound.target.pronunciation, 0.5);
       }, 600);
       return () => clearTimeout(timer);
     }
-  }, [phase, currentRound, currentQuizRound, showResult, selected]);
+  }, [phase, currentRound, currentQuizRound, showResult, correctIndex]);
 
   // Blend animation trigger
   useEffect(() => {
@@ -224,43 +227,36 @@ export default function CombineLettersGame({ letter, distractorLetters, onComple
   }, [teachingStep]);
 
   const handleQuizSelect = useCallback((optionIndex: number) => {
-    if (selected !== null || !currentQuizRound) return;
-    
+    if (!currentQuizRound || advancingRef.current || correctIndex !== null) return;
+
     const option = currentQuizRound.options[optionIndex];
     const correct = option.isCorrect;
-    
-    setSelected(optionIndex);
-    setIsCorrect(correct);
-    
-    if (correct) {
-      playCorrectSound();
-      setScore(prev => prev + 1);
-    } else {
-      playWrongSound();
-    }
 
-    setTimeout(() => {
-      if (currentRound < QUIZ_ROUNDS - 1) {
-        setCurrentRound(prev => prev + 1);
-        setSelected(null);
-        setIsCorrect(null);
-      } else {
-        setShowResult(true);
-        const finalScore = correct ? score + 1 : score;
-        if (finalScore >= 3) {
-          setTimeout(() => onComplete(finalScore >= 4 ? 2 : 1, QUIZ_ROUNDS - finalScore), 1500);
+    if (correct) {
+      advancingRef.current = true;
+      setCorrectIndex(optionIndex);
+      setWrongIndex(null);
+      playCorrectSound();
+      setTimeout(() => {
+        if (currentRound < QUIZ_ROUNDS - 1) {
+          setCurrentRound(prev => prev + 1);
+          setCorrectIndex(null);
+          setShowHintGlow(false);
+          advancingRef.current = false;
         } else {
-          setTimeout(() => {
-            setCurrentRound(0);
-            setSelected(null);
-            setIsCorrect(null);
-            setScore(0);
-            setShowResult(false);
-          }, 2000);
+          setShowResult(true);
+          const stars = mistakesRef.current === 0 ? 2 : 1;
+          setTimeout(() => onComplete(stars, mistakesRef.current), 1100);
         }
-      }
-    }, 1500);
-  }, [selected, currentQuizRound, currentRound, score, onComplete]);
+      }, 900);
+    } else {
+      mistakesRef.current += 1;
+      playWrongSound();
+      setWrongIndex(optionIndex);
+      setShowHintGlow(true);
+      setTimeout(() => setWrongIndex(null), 650);
+    }
+  }, [currentQuizRound, currentRound, correctIndex, onComplete]);
 
   // ============ TEACHING PHASE ============
   if (phase === 'teaching') {
@@ -460,33 +456,35 @@ export default function CombineLettersGame({ letter, distractorLetters, onComple
       {/* Options */}
       <div className="grid grid-cols-3 gap-3 w-full max-w-md">
         {currentQuizRound.options.map((option, i) => {
-          const isSelected = selected === i;
-          const isCorrectOption = option.isCorrect;
-          const showFeedback = selected !== null;
-          
+          const isJustCorrect = correctIndex === i;
+          const isJustWrong = wrongIndex === i;
+          const glowCorrect = showHintGlow && option.isCorrect && correctIndex === null;
+
           let borderColor = '#e5e7eb';
           let bgColor = '#ffffff';
-          if (showFeedback && isCorrectOption) { borderColor = '#10B981'; bgColor = '#ECFDF5'; }
-          else if (showFeedback && isSelected && !isCorrect) { borderColor = '#EF4444'; bgColor = '#FEF2F2'; }
+          let boxShadow = undefined as string | undefined;
+          if (isJustCorrect) { borderColor = '#0D7377'; bgColor = '#ECFDF5'; boxShadow = '0 0 18px rgba(13,115,119,0.35)'; }
+          else if (glowCorrect) { borderColor = '#F5A623'; bgColor = '#FFFBEB'; boxShadow = '0 0 16px rgba(245,166,35,0.45)'; }
 
           return (
             <motion.button
               key={`${currentRound}-${i}`}
               initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ 
-                opacity: 1, 
+              animate={{
+                opacity: 1,
                 scale: 1,
-                x: isSelected && !isCorrect ? [0, -6, 6, -6, 6, 0] : 0,
+                rotate: isJustWrong ? [0, -2, 2, -1, 0] : 0,
               }}
-              transition={{ delay: i * 0.1 }}
+              transition={{ delay: i * 0.1, rotate: { duration: 0.45 } }}
               onClick={() => handleQuizSelect(i)}
               className="p-4 rounded-2xl shadow-md transition-all relative flex flex-col items-center"
-              style={{ 
+              style={{
                 border: `3px solid ${borderColor}`,
                 backgroundColor: bgColor,
+                boxShadow,
               }}
-              whileTap={selected === null ? { scale: 0.93 } : {}}
-              disabled={selected !== null}
+              whileTap={{ scale: 0.93 }}
+              disabled={correctIndex !== null}
             >
               {/* Combined letters */}
               <span 
@@ -506,25 +504,17 @@ export default function CombineLettersGame({ letter, distractorLetters, onComple
                 {option.transliteration}
               </span>
 
-              {/* Feedback icon */}
-              {showFeedback && isSelected && (
-                <motion.span 
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  className="absolute -top-2 -right-2 text-xl"
-                >
-                  {isCorrect ? '✅' : '❌'}
-                </motion.span>
+              {isJustCorrect && (
+                <span className="text-lg mt-1 block">⭐</span>
               )}
             </motion.button>
           );
         })}
       </div>
 
-      {/* Score */}
-      <p className="text-sm text-gray-400 mt-5">
-        Score: {score}/{QUIZ_ROUNDS}
-      </p>
+      {showHintGlow && correctIndex === null && (
+        <p className="text-sm text-amber-600 mt-5 font-medium">Try the glowing one!</p>
+      )}
 
       {/* Result overlay */}
       <AnimatePresence>
@@ -540,11 +530,11 @@ export default function CombineLettersGame({ letter, distractorLetters, onComple
               transition={{ type: 'spring' }}
               className="text-center"
             >
-              <span className="text-5xl block mb-3">{score >= 3 ? '🎉' : '💪'}</span>
-              <p className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: score >= 3 ? '#0D7377' : '#666' }}>
-                {score >= 3 ? 'Great blending!' : "Let's try again!"}
+              <span className="text-5xl block mb-3">🎉</span>
+              <p className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: '#0D7377' }}>
+                Great blending!
               </p>
-              <p className="text-gray-500 mt-1">{score}/{QUIZ_ROUNDS} correct</p>
+              <p className="text-gray-500 mt-1">You blended so well!</p>
             </motion.div>
           </motion.div>
         )}

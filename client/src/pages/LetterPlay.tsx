@@ -371,13 +371,13 @@ export default function LetterPlay() {
                 🌙
               </motion.div>
               <h2 className="text-2xl font-bold text-teal-700" style={{ fontFamily: 'var(--font-heading)' }}>
-                {practiceAgain ? `Let's practise ${currentLetter.name} once more!` :
-                 gameIndex < gameSequence.length - 1 ? 'Great job!' : 
+                {practiceAgain ? `Let's play with ${currentLetter.name} again!` :
+                 gameIndex < gameSequence.length - 1 ? 'Great job!' :
                  letterIdx < lessonLetters.length - 1 ? `Next: ${lessonLetters[letterIdx + 1]?.name}!` : 'All done!'}
               </h2>
               {practiceAgain && (
                 <p className="text-gray-600 mt-2 text-center px-6">
-                  Play the games again — a clean run unlocks the next letter.
+                  Let's play the games again with Hilal!
                 </p>
               )}
             </motion.div>
